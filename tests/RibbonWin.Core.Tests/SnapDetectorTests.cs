@@ -5,10 +5,12 @@ namespace RibbonWin.Core.Tests;
 
 public class SnapDetectorTests
 {
+    private static Rect R(int width) => new(100, 8, width, 1024);
+
     private static SnapDetector Applied(nint hwnd, int width, long at)
     {
         var d = new SnapDetector(quietMs: 150, thresholdPx: 20);
-        d.BeginApply([(hwnd, width)], at);
+        d.BeginApply([(hwnd, R(width))], at);
         d.EndApply(at);
         return d;
     }
@@ -17,48 +19,48 @@ public class SnapDetectorTests
     public void UnknownWindow_IsNotUserResize()
     {
         var d = new SnapDetector(150, 20);
-        Assert.False(d.IsUserResize(1, 500, 10_000));
+        Assert.False(d.IsUserChange(1, R(500), 10_000));
     }
 
     [Fact]
     public void LargeChangeAfterQuietPeriod_IsUserResize()
     {
         var d = Applied(1, 900, 1000);
-        Assert.True(d.IsUserResize(1, 600, 1200));
+        Assert.True(d.IsUserChange(1, R(600), 1200));
     }
 
     [Fact]
     public void ChangeWithinQuietPeriod_IsIgnored()
     {
         var d = Applied(1, 900, 1000);
-        Assert.False(d.IsUserResize(1, 600, 1150));
+        Assert.False(d.IsUserChange(1, R(600), 1150));
     }
 
     [Fact]
     public void SmallChange_IsIgnored()
     {
         var d = Applied(1, 900, 1000);
-        Assert.False(d.IsUserResize(1, 920, 5000));
+        Assert.False(d.IsUserChange(1, R(920), 5000));
     }
 
     [Fact]
     public void EventsDuringApply_AreNeverUserResize_EvenWithStaleTick()
     {
         var d = Applied(1, 900, 1000);
-        d.BeginApply([(1, 600)], 5000);
+        d.BeginApply([(1, R(600))], 5000);
         // Delivered re-entrantly while SetWindowPos is still running.
-        Assert.False(d.IsUserResize(1, 600, 5000));
+        Assert.False(d.IsUserChange(1, R(600), 5000));
         d.EndApply(5001);
-        Assert.False(d.IsUserResize(1, 600, 5100));
+        Assert.False(d.IsUserChange(1, R(600), 5100));
     }
 
     [Fact]
     public void QuietPeriodCountsFromEndOfApply()
     {
         var d = new SnapDetector(150, 20);
-        d.BeginApply([(1, 900)], 1000);
+        d.BeginApply([(1, R(900))], 1000);
         d.EndApply(1400);
-        Assert.False(d.IsUserResize(1, 600, 1500));
+        Assert.False(d.IsUserChange(1, R(600), 1500));
     }
 
     [Fact]
@@ -66,31 +68,31 @@ public class SnapDetectorTests
     {
         var d = Applied(1, 600, 1000);
         // The window answers our move with its minimum width of 700.
-        Assert.False(d.IsUserResize(1, 700, 1050));
+        Assert.False(d.IsUserChange(1, R(700), 1050));
         // A later unrelated move at the same width is not a resize.
-        Assert.False(d.IsUserResize(1, 700, 3000));
+        Assert.False(d.IsUserChange(1, R(700), 3000));
     }
 
     [Fact]
     public void UserResize_FiresOnce_ThenRelayoutThatIsRefusedDoesNotRetrigger()
     {
         var d = Applied(1, 900, 1000);
-        Assert.True(d.IsUserResize(1, 640, 2000));
-        Assert.False(d.IsUserResize(1, 640, 2300));
+        Assert.True(d.IsUserChange(1, R(640), 2000));
+        Assert.False(d.IsUserChange(1, R(640), 2300));
         // Our re-layout asks for 600; the window keeps 640.
-        d.BeginApply([(1, 600)], 2400);
+        d.BeginApply([(1, R(600))], 2400);
         d.EndApply(2400);
-        Assert.False(d.IsUserResize(1, 640, 2450));
-        Assert.False(d.IsUserResize(1, 640, 4000));
+        Assert.False(d.IsUserChange(1, R(640), 2450));
+        Assert.False(d.IsUserChange(1, R(640), 4000));
     }
 
     [Fact]
     public void EndApply_DoesNotExtendQuietPeriodOfWindowsOutsideTheBatch()
     {
         var d = Applied(1, 900, 1000);
-        d.BeginApply([(2, 500)], 3000);
+        d.BeginApply([(2, R(500))], 3000);
         d.EndApply(3000);
-        Assert.True(d.IsUserResize(1, 600, 3050));
+        Assert.True(d.IsUserChange(1, R(600), 3050));
     }
 
     [Fact]
@@ -98,6 +100,58 @@ public class SnapDetectorTests
     {
         var d = Applied(1, 900, 1000);
         d.Forget(1);
-        Assert.False(d.IsUserResize(1, 600, 5000));
+        Assert.False(d.IsUserChange(1, R(600), 5000));
+    }
+
+    // Keyboard Snap to the other half keeps the width but moves the window: still the user's change.
+    [Fact]
+    public void LargeMoveAtSameWidth_IsUserChange()
+    {
+        var d = Applied(1, 900, 1000);
+        Assert.True(d.IsUserChange(1, new Rect(1000, 8, 900, 1024), 2000));
+    }
+
+    [Fact]
+    public void LargeHeightChange_IsUserChange()
+    {
+        var d = Applied(1, 900, 1000);
+        Assert.True(d.IsUserChange(1, new Rect(100, 8, 900, 500), 2000));
+    }
+
+    [Fact]
+    public void SmallMoveAndResize_IsIgnored()
+    {
+        var d = Applied(1, 900, 1000);
+        Assert.False(d.IsUserChange(1, new Rect(92, 0, 912, 1040), 2000));
+    }
+
+    [Fact]
+    public void WindowThatRefusesOurPosition_DoesNotRetrigger()
+    {
+        var d = Applied(1, 900, 1000);
+        // The app answers our move by putting itself back somewhere else; that becomes the baseline.
+        Assert.False(d.IsUserChange(1, new Rect(600, 300, 900, 600), 1050));
+        Assert.False(d.IsUserChange(1, new Rect(600, 300, 900, 600), 3000));
+    }
+
+    // A same-step change gets one re-layout; a window that keeps moving itself back can't loop.
+    [Fact]
+    public void SameStepRelayout_OnlyOnceUntilRearmed()
+    {
+        var d = new SnapDetector(150, 20);
+        Assert.True(d.TrySameStepRelayout(1));
+        Assert.False(d.TrySameStepRelayout(1));
+        Assert.True(d.TrySameStepRelayout(2));
+        d.Rearm(1);
+        Assert.True(d.TrySameStepRelayout(1));
+    }
+
+    [Fact]
+    public void Forget_RearmsSameStepRelayout()
+    {
+        var d = new SnapDetector(150, 20);
+        d.TrySameStepRelayout(1);
+        d.Forget(1);
+        Assert.True(d.TrySameStepRelayout(1));
     }
 }

@@ -45,4 +45,18 @@ public static class Geometry
         return new Rect(visible.X - (int)left, visible.Y - (int)top,
             visible.Width + (int)(left + right), visible.Height + (int)(top + bottom));
     }
+
+    /// <summary>True if no single monitor holds at least half of <paramref name="r"/> (empty rects: false).</summary>
+    public static bool IsMostlyOffScreen(Rect r, IEnumerable<Rect> monitors)
+    {
+        long area = (long)r.Width * r.Height;
+        if (area <= 0) return false;
+        foreach (var b in monitors)
+        {
+            long w = Math.Max(0, Math.Min(r.Right, b.Right) - Math.Max(r.X, b.X));
+            long h = Math.Max(0, Math.Min(r.Bottom, b.Bottom) - Math.Max(r.Y, b.Y));
+            if (w * h * 2 >= area) return false;
+        }
+        return true;
+    }
 }

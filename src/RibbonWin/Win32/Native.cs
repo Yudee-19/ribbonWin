@@ -20,10 +20,11 @@ internal static class Native
     public const uint SWP_NOZORDER = 0x0004;
     public const uint SWP_NOACTIVATE = 0x0010;
     public const uint SWP_NOOWNERZORDER = 0x0200;
+    public const uint SWP_ASYNCWINDOWPOS = 0x4000;
 
     // ShowWindow commands
     public const int SW_MAXIMIZE = 3;
-    public const int SW_RESTORE = 9;
+    public const int SW_SHOWNOACTIVATE = 4;
 
     // DWM attributes
     public const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
@@ -49,8 +50,6 @@ internal static class Native
     public const int ATTACH_PARENT_PROCESS = -1;
 
     // WinEvent hooks
-    public const uint EVENT_MIN = 0x00000001;
-    public const uint EVENT_MAX = 0x7FFFFFFF;
     public const uint WINEVENT_OUTOFCONTEXT = 0x0000;
     public const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
     public const int OBJID_WINDOW = 0;
@@ -177,6 +176,9 @@ internal static class Native
 
     [DllImport("user32.dll")]
     public static extern bool IsWindow(nint hwnd);
+
+    [DllImport("user32.dll")]
+    public static extern bool IsHungAppWindow(nint hwnd);
 
     [DllImport("user32.dll", SetLastError = true)]
     public static extern bool GetWindowPlacement(nint hwnd, ref WINDOWPLACEMENT placement);

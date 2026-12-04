@@ -2,6 +2,8 @@ using System.Text.Json;
 
 namespace RibbonWin.Core;
 
+/// <param name="Tiled">False for a known window that was not in a strip (minimized or hidden): only its
+/// <paramref name="Original"/> and <paramref name="WasMaximized"/> matter; its strip fields are placeholders.</param>
 public sealed record WindowState(
     long Hwnd,
     string ProcessName,
@@ -12,7 +14,8 @@ public sealed record WindowState(
     string Monitor,
     string? HomeMonitor,
     int Order,
-    double Width);
+    double Width,
+    bool Tiled = true);
 
 public static class StateStore
 {

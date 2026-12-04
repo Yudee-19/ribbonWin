@@ -71,4 +71,32 @@ public class GeometryTests
         Assert.Equal(visible, Geometry.AddFrameMargins(visible, icon, frame, maxMargin: 16));
         Assert.NotEqual(visible, Geometry.AddFrameMargins(visible, icon, frame));
     }
+    // ---- IsMostlyOffScreen ----
+
+    private static readonly Rect[] TwoMonitors = [new(0, 0, 1920, 1080), new(1920, 0, 1920, 1080)];
+
+    [Fact]
+    public void MostlyOffScreen_FullyOnOneMonitor_No() =>
+        Assert.False(Geometry.IsMostlyOffScreen(new Rect(100, 100, 800, 600), TwoMonitors));
+
+    [Fact]
+    public void MostlyOffScreen_HalfOnAMonitor_No() =>
+        Assert.False(Geometry.IsMostlyOffScreen(new Rect(-400, 100, 800, 600), TwoMonitors));
+
+    [Fact]
+    public void MostlyOffScreen_OnlyASliverVisible_Yes() =>
+        Assert.True(Geometry.IsMostlyOffScreen(new Rect(-788, 100, 800, 600), TwoMonitors));
+
+    [Fact]
+    public void MostlyOffScreen_ParkedBelowTheVirtualScreen_Yes() =>
+        Assert.True(Geometry.IsMostlyOffScreen(new Rect(8, 1088, 800, 600), TwoMonitors));
+
+    [Fact]
+    public void MostlyOffScreen_SplitAcrossTwoMonitorsWithNeitherHoldingHalf_Yes() =>
+        // 300 px on each monitor and 400 px below both: no monitor holds half of it.
+        Assert.True(Geometry.IsMostlyOffScreen(new Rect(1620, 680, 600, 1000), TwoMonitors));
+
+    [Fact]
+    public void MostlyOffScreen_EmptyRect_No() =>
+        Assert.False(Geometry.IsMostlyOffScreen(new Rect(-5000, -5000, 0, 0), TwoMonitors));
 }

@@ -5,7 +5,8 @@ using static RibbonWin.Win32.Native;
 namespace RibbonWin.Win32;
 
 /// <summary>
-/// One out-of-context WinEvent hook for every event; forwards only top-level window events of interest.
+/// Out-of-context WinEvent hooks for just the event ranges we handle (so name, value, state and caret floods
+/// never reach us), sharing one callback; forwards only top-level window events.
 /// Must be created on a thread that pumps messages: callbacks arrive on that thread.
 /// </summary>
 internal sealed class EventHooks : IDisposable
@@ -22,35 +23,48 @@ internal sealed class EventHooks : IDisposable
     public const uint ObjectCloaked = 0x8017;
     public const uint ObjectUncloaked = 0x8018;
 
-    private static readonly HashSet<uint> Forwarded =
+    /// <summary>Contiguous (min, max) ranges covering exactly the events above.</summary>
+    private static readonly (uint Min, uint Max)[] Ranges =
     [
-        SystemForeground, MoveSizeStart, MoveSizeEnd, MinimizeStart, MinimizeEnd,
-        ObjectDestroy, ObjectShow, ObjectHide, ObjectLocationChange, ObjectCloaked, ObjectUncloaked,
+        (SystemForeground, SystemForeground),
+        (MoveSizeStart, MoveSizeEnd),
+        (MinimizeStart, MinimizeEnd),
+        (ObjectDestroy, ObjectHide),
+        (ObjectLocationChange, ObjectLocationChange),
+        (ObjectCloaked, ObjectUncloaked),
     ];
 
     // Kept in a field so the GC never collects the delegate native code still calls.
     private readonly WinEventProc _callback;
-    private nint _hook;
+    private readonly List<nint> _hooks = [];
 
     public event Action<uint, nint>? WinEvent;
 
     public EventHooks()
     {
         _callback = OnEvent;
-        _hook = SetWinEventHook(EVENT_MIN, EVENT_MAX, 0, _callback, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
-        if (_hook == 0) throw new Win32Exception(Marshal.GetLastWin32Error(), "SetWinEventHook failed.");
+        foreach (var (min, max) in Ranges)
+        {
+            var hook = SetWinEventHook(min, max, 0, _callback, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+            if (hook == 0)
+            {
+                var error = Marshal.GetLastWin32Error();
+                Dispose();
+                throw new Win32Exception(error, $"SetWinEventHook(0x{min:X}..0x{max:X}) failed.");
+            }
+            _hooks.Add(hook);
+        }
     }
 
     public void Dispose()
     {
-        if (_hook == 0) return;
-        UnhookWinEvent(_hook);
-        _hook = 0;
+        foreach (var hook in _hooks) UnhookWinEvent(hook);
+        _hooks.Clear();
     }
 
     private void OnEvent(nint hook, uint evt, nint hwnd, int idObject, int idChild, uint threadId, uint timeMs)
     {
-        if (hwnd == 0 || idObject != OBJID_WINDOW || idChild != CHILDID_SELF || !Forwarded.Contains(evt)) return;
+        if (hwnd == 0 || idObject != OBJID_WINDOW || idChild != CHILDID_SELF) return;
         try
         {
             WinEvent?.Invoke(evt, hwnd);

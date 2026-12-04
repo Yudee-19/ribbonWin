@@ -120,8 +120,10 @@ internal sealed partial class TilingController
         if (_originals.Remove(hwnd, out var o) && _query.Exists(hwnd))
         {
             var target = RestoreTarget(o.Original, Monitors.All());
+            var foreground = _query.Foreground();
             if (_query.IsMinimized(hwnd)) _mover.RestoreMinimized(hwnd, target, o.WasMaximized);
-            else _mover.Restore(hwnd, target, o.WasMaximized);
+            else _mover.Restore(hwnd, target, o.WasMaximized, IsOnCurrentDesktopOrFalse(hwnd));
+            GiveForegroundBack(foreground);
         }
         _names.Remove(hwnd);
         _snap.Forget(hwnd);
@@ -146,10 +148,7 @@ internal sealed partial class TilingController
         }
 
         foreach (var (hwnd, facts, bounds) in found.OrderBy(f => f.Bounds.X))
-        {
-            var match = StateStore.Match(_saved, hwnd, facts.ProcessName, facts.ClassName);
-            AddWindow(hwnd, facts, afterFocused: false, match, bounds, monitors);
-        }
+            AddWindow(hwnd, facts, afterFocused: false, null, bounds, monitors);
     }
 
     /// <summary>

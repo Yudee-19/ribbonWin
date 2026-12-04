@@ -31,7 +31,8 @@ internal sealed partial class TilingController : IDisposable
     private EventHooks? _hooks;
     private DisplayWatcher? _display;
     private Workspace _workspace = new();
-    private IReadOnlyList<WindowState> _saved = [];
+    /// <summary>What the state file holds now, so plain focus scrolls don't rewrite it.</summary>
+    private List<WindowState>? _lastSaved;
     private Settings _settings = null!;
     private IgnoreList _ignore = null!;
     private LayoutSettings _layout = null!;
@@ -55,8 +56,7 @@ internal sealed partial class TilingController : IDisposable
     public void Start()
     {
         if (_hooks is not null) return;
-        _saved = StateStore.Load(_statePath);
-        AdoptExisting();
+        AdoptExisting(StateStore.Load(_statePath));
         _hooks = new EventHooks();
         _hooks.WinEvent += OnWinEvent;
         _display = new DisplayWatcher(SynchronizationContext.Current
@@ -80,8 +80,7 @@ internal sealed partial class TilingController : IDisposable
     {
         if (!Paused) return;
         Paused = false;
-        _saved = [];
-        AdoptExisting();
+        AdoptExisting([]);
         Log.Info("Resumed.");
     }
 
@@ -93,7 +92,8 @@ internal sealed partial class TilingController : IDisposable
 
     /// <summary>
     /// Restores every window we adopted to its original rect, forgets all windows, and deletes the state file.
-    /// Safe to call more than once and from crash handlers: each step is guarded.
+    /// Safe to call more than once and from crash handlers: each step is guarded. Re-maximizing activates windows,
+    /// so the window that had the foreground gets it back at the end.
     /// </summary>
     public void RestoreAll()
     {
@@ -101,10 +101,13 @@ internal sealed partial class TilingController : IDisposable
         try { snapshot = _originals.ToArray(); }
         catch (InvalidOperationException) { snapshot = []; }
         IReadOnlyList<MonitorInfo> monitors = [];
+        nint foreground = 0;
         if (snapshot.Length > 0)
         {
             try { monitors = Monitors.All(); }
             catch (Exception ex) { Log.Error("Enumerating monitors for restore failed.", ex); }
+            try { foreground = _query.Foreground(); }
+            catch (Exception ex) { Log.Error("Reading the foreground window failed.", ex); }
         }
 
         foreach (var (hwnd, (recorded, wasMaximized)) in snapshot)
@@ -115,13 +118,16 @@ internal sealed partial class TilingController : IDisposable
                 var original = RestoreTarget(recorded, monitors);
                 // Moving a minimized window would only move its icon; set its restore position instead.
                 if (_query.IsMinimized(hwnd)) _mover.RestoreMinimized(hwnd, original, wasMaximized);
-                else _mover.Restore(hwnd, original, wasMaximized);
+                else _mover.Restore(hwnd, original, wasMaximized, IsOnCurrentDesktopOrFalse(hwnd));
             }
             catch (Exception ex)
             {
                 Log.Error($"Restoring 0x{hwnd:X} failed.", ex);
             }
         }
+
+        try { GiveForegroundBack(foreground); }
+        catch (Exception ex) { Log.Error("Re-activating the foreground window failed.", ex); }
 
         _originals.Clear();
         _names.Clear();
@@ -131,7 +137,7 @@ internal sealed partial class TilingController : IDisposable
         _pinned.Clear();
         _pendingLayout.Clear();
         _workspace = new Workspace();
-        _saved = [];
+        _lastSaved = null;
         try
         {
             _layoutTimer.Stop();
@@ -206,11 +212,17 @@ internal sealed partial class TilingController : IDisposable
 
     // ---- Adoption ----
 
-    /// <summary>Startup / resume: adopt every manageable window, ordered by the state file or by screen position.</summary>
-    private void AdoptExisting()
+    /// <summary>
+    /// Startup / resume: adopt every manageable window, ordered by the state file or by screen position. The state
+    /// file is used only here: each entry matches at most once, and entries for windows that exist but aren't
+    /// adopted now (minimized, hidden) only keep their original rect, so they are restored correctly later.
+    /// </summary>
+    private void AdoptExisting(IReadOnlyList<WindowState> saved)
     {
+        var foreground = _query.Foreground();
         _currentDesktop = _desktops.Current();
         var monitors = Monitors.All();
+        var unmatched = saved.ToList();
         var matched = new List<(nint Hwnd, WindowFacts Facts, WindowState State)>();
         var fresh = new List<(nint Hwnd, WindowFacts Facts, Rect Bounds)>();
 
@@ -220,21 +232,16 @@ internal sealed partial class TilingController : IDisposable
             var facts = _query.Facts(hwnd, _currentDesktop);
             if (!Eligibility.IsManageable(facts, _ignore, _query.SelfElevated)) continue;
 
-            if (StateStore.Match(_saved, hwnd, facts.ProcessName, facts.ClassName) is { } state)
+            var state = StateStore.Match(unmatched, hwnd, facts.ProcessName, facts.ClassName);
+            if (state is not null) unmatched.Remove(state);
+            if (state is { Tiled: true })
             {
                 matched.Add((hwnd, facts, state));
                 continue;
             }
-
-            var bounds = _query.VisibleBounds(hwnd);
-            if (IsMostlyOffScreen(bounds, monitors))
-            {
-                var work = Monitors.ForWindow(hwnd).WorkArea;
-                bounds = bounds with { X = work.X, Y = work.Y };
-                _mover.Apply([new WindowPlacement(hwnd, bounds)]);
-                Log.Info($"Pulled off-screen window 0x{hwnd:X} back to ({work.X},{work.Y}).");
-            }
-            fresh.Add((hwnd, facts, bounds));
+            // Minimized or hidden at the crash: its saved original is the real one, the current rect may not be.
+            if (state is not null) _originals[hwnd] = (state.Original, state.WasMaximized);
+            fresh.Add((hwnd, facts, _query.VisibleBounds(hwnd)));
         }
 
         foreach (var (hwnd, facts, state) in matched
@@ -246,11 +253,14 @@ internal sealed partial class TilingController : IDisposable
         foreach (var (hwnd, facts, bounds) in fresh.OrderBy(f => f.Bounds.X))
             AddWindow(hwnd, facts, afterFocused: false, null, bounds, monitors);
 
-        var foreground = _query.Foreground();
+        int kept = KeepSavedOriginals(unmatched);
+
         foreach (var strip in _workspace.Strips.Values)
             if (!strip.Focus(foreground) && strip.Columns.Count > 0) strip.Focus(strip.Columns[0].Hwnd);
+        GiveForegroundBack(foreground);
 
-        Log.Info($"Adopted {matched.Count + fresh.Count} windows ({matched.Count} from the state file).");
+        Log.Info($"Adopted {matched.Count + fresh.Count} windows ({matched.Count} from the state file); "
+            + $"kept the original rect of {kept} more.");
         // Seeded homes whose monitor is already back (re-docked before the restart) go home now.
         if (matched.Any(m => m.State.HomeMonitor is not null)) OnDisplayChanged();
         RelayoutAll();
@@ -262,21 +272,70 @@ internal sealed partial class TilingController : IDisposable
         // Fresh, not the cache: mid-switch the cache is stale and the pinned rule would reject the window.
         var facts = _query.Facts(hwnd, CurrentDesktopNow());
         if (!Eligibility.IsManageable(facts, _ignore, _query.SelfElevated)) return;
-        var match = StateStore.Match(_saved, hwnd, facts.ProcessName, facts.ClassName);
-        AddWindow(hwnd, facts, afterFocused, match, null, Monitors.All());
+        AddWindow(hwnd, facts, afterFocused, null, null, Monitors.All());
+    }
+
+    /// <summary>
+    /// Leftover state-file entries whose window still exists (minimized, hidden): remember the original rect, so
+    /// adopting the window later doesn't take its current (possibly off-screen) rect as the original, and Quit
+    /// restores it. Its strip position is not kept: when it comes back it is adopted like a new window.
+    /// </summary>
+    private int KeepSavedOriginals(IEnumerable<WindowState> leftovers)
+    {
+        int kept = 0;
+        foreach (var state in leftovers)
+        {
+            var hwnd = (nint)state.Hwnd;
+            if (_originals.ContainsKey(hwnd) || !_query.Exists(hwnd)) continue;
+            var facts = _query.Facts(hwnd, _currentDesktop);
+            if (StateStore.Match([state], hwnd, facts.ProcessName, facts.ClassName) is null) continue;
+            _originals[hwnd] = (state.Original, state.WasMaximized);
+            _names[hwnd] = (facts.ProcessName, facts.ClassName);
+            kept++;
+        }
+        return kept;
+    }
+
+    /// <summary>For restore paths (also crash handlers): an unknown desktop must not stop the restore itself.</summary>
+    private bool IsOnCurrentDesktopOrFalse(nint hwnd)
+    {
+        try { return _desktops.IsOnCurrentDesktop(hwnd); }
+        catch (Exception ex)
+        {
+            Log.Error($"Reading the desktop of 0x{hwnd:X} failed.", ex);
+            return false;
+        }
+    }
+
+    /// <summary>Re-activates the window that had the foreground if something we did took it away.</summary>
+    private void GiveForegroundBack(nint foreground)
+    {
+        if (foreground == 0 || _query.Foreground() == foreground || !_query.Exists(foreground)) return;
+        _mover.Activate(foreground);
     }
 
     private void AddWindow(nint hwnd, WindowFacts facts, bool afterFocused, WindowState? match, Rect? bounds,
         IReadOnlyList<MonitorInfo> monitors)
     {
         bool maximized = _query.IsMaximized(hwnd);
+        var current = bounds ?? _query.VisibleBounds(hwnd);
+        // Not from the state file and mostly off-screen (an app reopening at a saved off-screen spot, or one of our
+        // parked or sliver positions): pull it back first, so neither the strip nor a later restore leaves it there.
+        if (match is null && Geometry.IsMostlyOffScreen(current, monitors.Select(m => m.Bounds)))
+        {
+            var work = Monitors.ForWindow(hwnd).WorkArea;
+            current = current with { X = work.X, Y = work.Y };
+            _mover.Apply([new WindowPlacement(hwnd, current)]);
+            Log.Info($"Pulled off-screen window 0x{hwnd:X} back to ({work.X},{work.Y}).");
+        }
+
         if (match is not null)
             _originals[hwnd] = (match.Original, match.WasMaximized);
         else if (!_originals.ContainsKey(hwnd)) // keep the first original across minimize/restore
-            _originals[hwnd] = (bounds ?? _query.VisibleBounds(hwnd), maximized);
+            _originals[hwnd] = (current, maximized);
         _names[hwnd] = (facts.ProcessName, facts.ClassName);
 
-        // An off-screen column's body can sit on a neighboring monitor, so trust the saved monitor if it still exists.
+        // A parked column (below all monitors) may count as on a neighboring monitor, so trust the saved monitor.
         var monitor = match is not null && monitors.Any(m => m.DevicePath == match.Monitor)
             ? match.Monitor
             : Monitors.ForWindow(hwnd).DevicePath;
@@ -287,20 +346,6 @@ internal sealed partial class TilingController : IDisposable
         // After a crash while undocked: keep the home monitor, so the window goes back when that monitor returns.
         if (match?.HomeMonitor is { } home) _workspace.SeedHome(hwnd, home, match.Order);
         RequestLayout(key);
-    }
-
-    private static bool IsMostlyOffScreen(Rect r, IReadOnlyList<MonitorInfo> monitors)
-    {
-        long area = (long)r.Width * r.Height;
-        if (area <= 0) return false;
-        foreach (var m in monitors)
-        {
-            var b = m.Bounds;
-            long w = Math.Max(0, Math.Min(r.Right, b.Right) - Math.Max(r.X, b.X));
-            long h = Math.Max(0, Math.Min(r.Bottom, b.Bottom) - Math.Max(r.Y, b.Y));
-            if (w * h * 2 >= area) return false;
-        }
-        return true;
     }
 
     // ---- Events ----
@@ -405,6 +450,7 @@ internal sealed partial class TilingController : IDisposable
         }
 
         if (FollowToItsDesktop(hwnd, _currentDesktop) == Follow.Moved) found = _workspace.Find(hwnd)!;
+        _snap.Rearm(hwnd);
         found.Strip.Focus(hwnd);
         RequestLayout(found.Key);
     }
@@ -412,6 +458,7 @@ internal sealed partial class TilingController : IDisposable
     private void OnMoveSizeEnd(nint hwnd)
     {
         if (!_drags.OnMoveSizeEnd(hwnd) || _workspace.Find(hwnd) is not { } found) return;
+        _snap.Rearm(hwnd);
 
         if (_query.IsMaximized(hwnd))
         {
@@ -449,17 +496,33 @@ internal sealed partial class TilingController : IDisposable
             return;
         }
 
-        // Keyboard Snap / Snap Layouts: a resize we didn't cause, outside a user drag. SnapDetector ignores our
-        // own moves (including events delivered re-entrantly during Apply) and windows that refuse a size.
+        // Keyboard Snap / Snap Layouts / Win+Shift+Arrow: a resize or move we didn't cause, outside a user drag.
+        // SnapDetector ignores our own moves (including events delivered re-entrantly during Apply) and windows
+        // that refuse a rect, and counts a change once, so the one layout below can't loop.
         // While a display change settles, Windows itself moves and resizes windows; that is not a Snap.
         if (maximized || _drags.IsActive(hwnd) || _display?.Settling == true) return;
         var visible = _query.VisibleBounds(hwnd);
-        if (!_snap.IsUserResize(hwnd, visible.Width, Environment.TickCount64)) return;
-        if (Monitors.All().FirstOrDefault(m => m.DevicePath == found.Key.Monitor) is not { } monitor) return;
+        if (!_snap.IsUserChange(hwnd, visible, Environment.TickCount64)) return;
+
+        var monitor = Monitors.ForWindow(hwnd);
+        if (monitor.DevicePath != found.Key.Monitor) // sent to another monitor: it joins that monitor's strip
+        {
+            var target = found.Key with { Monitor = monitor.DevicePath };
+            _workspace.MoveToStrip(hwnd, target);
+            RequestLayout(found.Key);
+            RequestLayout(target);
+            return;
+        }
 
         var width = WidthSteps.Nearest(visible.Width, monitor.WorkArea.Width, _settings.Gap, _settings.WidthSteps);
-        // Same step as now: a slow app settling near its column width (or refusing it). Re-laying out would loop.
-        if (Math.Abs(width - found.Column.Width) < 1e-6) return;
+        if (Math.Abs(width - found.Column.Width) < 1e-6)
+        {
+            // Same step (a snap to the other half overlaps the neighbors): re-lay out once, so an app that moves
+            // itself back after our move can't loop.
+            if (_snap.TrySameStepRelayout(hwnd)) RequestLayout(found.Key);
+            return;
+        }
+        _snap.Rearm(hwnd);
         found.Column.Width = width;
         RequestLayout(found.Key);
     }
@@ -490,6 +553,7 @@ internal sealed partial class TilingController : IDisposable
         var keys = _pendingLayout.ToList();
         _pendingLayout.Clear();
         var monitors = Monitors.All();
+        var allBounds = monitors.Select(m => m.Bounds).ToList();
 
         foreach (var key in keys)
         {
@@ -499,12 +563,13 @@ internal sealed partial class TilingController : IDisposable
 
             // Maximized windows are left alone, and so is a window the user is dragging (MOVESIZEEND re-lays out).
             var skip = strip.Columns.Where(c => c.IsMaximized || _drags.IsActive(c.Hwnd)).Select(c => c.Hwnd).ToHashSet();
-            var placements = Layout.Compute(strip, monitor.WorkArea, _layout)
+            var edges = StripEdges.For(monitor.Bounds, allBounds, _settings.Gap);
+            var placements = Layout.Compute(strip, monitor.WorkArea, _layout, edges)
                 .Where(p => !skip.Contains(p.Hwnd))
                 .ToList();
 
             // Recorded before moving: LOCATIONCHANGE can be delivered while SetWindowPos is still running.
-            _snap.BeginApply(placements.Select(p => (p.Hwnd, p.Rect.Width)), Environment.TickCount64);
+            _snap.BeginApply(placements.Select(p => (p.Hwnd, p.Rect)), Environment.TickCount64);
             try { _mover.Apply(placements); }
             finally { _snap.EndApply(Environment.TickCount64); }
         }
@@ -527,10 +592,19 @@ internal sealed partial class TilingController : IDisposable
                     key.Desktop, key.Monitor, _workspace.HomeMonitorOf(column.Hwnd), i, column.Width));
             }
         }
+        // Known windows outside every strip (minimized, hidden): only their original rect matters after a crash.
+        foreach (var (hwnd, o) in _originals)
+        {
+            if (_workspace.Find(hwnd) is not null || !_names.TryGetValue(hwnd, out var n)) continue;
+            states.Add(new WindowState(hwnd, n.Process, n.Class, o.Original, o.WasMaximized,
+                Guid.Empty, "", null, -1, _settings.DefaultWidth, Tiled: false));
+        }
 
+        if (_lastSaved is not null && states.SequenceEqual(_lastSaved)) return;
         try
         {
             StateStore.Save(_statePath, states);
+            _lastSaved = states;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

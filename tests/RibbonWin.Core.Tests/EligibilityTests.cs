@@ -56,4 +56,15 @@ public class EligibilityTests
     [InlineData("22222222-2222-2222-2222-222222222222", false, false)] // on another desktop: normal
     public void IsPinned(string desktopId, bool onCurrentDesktop, bool expected) =>
         Assert.Equal(expected, Eligibility.IsPinned(Guid.Parse(desktopId), Desk, onCurrentDesktop));
+
+    // Single-desktop logon: the registry has no current desktop yet, so nothing can be told apart as pinned.
+    [Theory]
+    [InlineData("11111111-1111-1111-1111-111111111111")]
+    [InlineData("00000000-0000-0000-0000-000000000000")]
+    public void IsPinned_UnknownCurrentDesktop_No(string desktopId) =>
+        Assert.False(Eligibility.IsPinned(Guid.Parse(desktopId), Guid.Empty, onCurrentDesktop: true));
+
+    [Fact]
+    public void UnknownCurrentDesktop_NormalWindowIsManageable() =>
+        Assert.True(Check(Normal() with { CurrentDesktopId = Guid.Empty }));
 }

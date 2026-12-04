@@ -45,7 +45,11 @@ internal sealed class WindowQuery(VirtualDesktops desktops)
     }
 
     /// <summary>The bounds without the invisible resize borders; falls back to GetWindowRect.</summary>
-    public Rect VisibleBounds(nint hwnd)
+    public Rect VisibleBounds(nint hwnd) => VisibleBoundsOf(hwnd);
+
+    public bool IsHung(nint hwnd) => IsHungAppWindow(hwnd);
+
+    internal static Rect VisibleBoundsOf(nint hwnd)
     {
         if (DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, out RECT r, System.Runtime.InteropServices.Marshal.SizeOf<RECT>()) == 0)
             return ToRect(r);

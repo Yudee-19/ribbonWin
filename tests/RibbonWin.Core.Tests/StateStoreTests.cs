@@ -92,4 +92,25 @@ public sealed class StateStoreTests : IDisposable
     [Fact]
     public void Match_DifferentHwnd_ReturnsNull() =>
         Assert.Null(StateStore.Match([Make(5)], 6, "notepad", "Notepad"));
+    [Fact]
+    public void SaveLoad_UntiledEntry_RoundTrips()
+    {
+        var path = PathIn("state.json");
+        var tiled = Make(1);
+        var untiled = Make(7) with { Tiled = false, Monitor = "", HomeMonitor = null, Order = -1 };
+        StateStore.Save(path, [tiled, untiled]);
+        Assert.Equal([tiled, untiled], StateStore.Load(path).ToArray());
+    }
+
+    [Fact]
+    public void Load_EntryWithoutTiledField_IsTiled()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(PathIn("state.json"), """
+            [{"hwnd":5,"processName":"notepad","className":"Notepad","original":{"x":1,"y":2,"width":3,"height":4},
+              "wasMaximized":false,"desktop":"11111111-1111-1111-1111-111111111111","monitor":"m","homeMonitor":null,
+              "order":0,"width":0.5}]
+            """);
+        Assert.True(Assert.Single(StateStore.Load(PathIn("state.json"))).Tiled);
+    }
 }

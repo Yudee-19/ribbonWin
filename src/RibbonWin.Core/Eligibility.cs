@@ -22,10 +22,11 @@ public static class Eligibility
 {
     /// <summary>
     /// Pinned ("show on all desktops"): Windows reports the window as on the current desktop, yet its own
-    /// desktop id is missing or another desktop. Pinned windows are not managed.
+    /// desktop id is missing or another desktop. Pinned windows are not managed. With no known current desktop
+    /// (single-desktop logon, registry value not written yet) nothing counts as pinned.
     /// </summary>
     public static bool IsPinned(Guid desktopId, Guid currentDesktopId, bool onCurrentDesktop) =>
-        onCurrentDesktop && (desktopId == Guid.Empty || desktopId != currentDesktopId);
+        currentDesktopId != Guid.Empty && onCurrentDesktop && (desktopId == Guid.Empty || desktopId != currentDesktopId);
 
     public static bool IsManageable(WindowFacts f, IgnoreList ignore, bool selfElevated)
     {

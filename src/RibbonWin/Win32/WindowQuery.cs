@@ -86,7 +86,7 @@ internal sealed class WindowQuery(VirtualDesktops desktops)
 
     public string ClassName(nint hwnd) => ReadClassName(hwnd);
 
-    private const string FrameClass = "ApplicationFrameWindow";
+    private const string FrameClass = HostedApps.FrameClass;
     private const string CoreWindowClass = "Windows.UI.Core.CoreWindow";
     private const int HostedCacheLimit = 256;
     private static readonly Lock HostedGate = new();
@@ -122,6 +122,9 @@ internal sealed class WindowQuery(VirtualDesktops desktops)
         }
         return pid;
     }
+
+    /// <summary>The name of the window's app process (<see cref="AppProcessId"/>), "" if unreadable.</summary>
+    public static string AppProcessName(nint hwnd) => ProcessInfo(AppProcessId(hwnd)).Name;
 
     private static void Remember(nint frame, uint app)
     {

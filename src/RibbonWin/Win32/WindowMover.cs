@@ -82,6 +82,20 @@ internal sealed class WindowMover
         SetNormalRect(hwnd, original, SW_SHOWMINNOACTIVE, maximize, MaxFrameMargin);
     }
 
+    /// <summary>
+    /// A hidden window (an app in the tray, say): only its placement is set (the normal rect, and restore-to-maximized
+    /// if it was maximized), with SW_HIDE, so it is never shown or activated here; the app shows it where the user had it.
+    /// </summary>
+    public void RestoreHidden(nint hwnd, Rect original, bool maximize)
+    {
+        if (IsHungAppWindow(hwnd))
+        {
+            Log.Info($"0x{hwnd:X} is hidden and not responding; its restore position was left as is.");
+            return;
+        }
+        SetNormalRect(hwnd, original, SW_HIDE, maximize, MaxFrameMargin);
+    }
+
     /// <summary>Un-maximizes to the window's own restore rect without activating it (the next layout moves it).</summary>
     public void Unmaximize(nint hwnd)
     {

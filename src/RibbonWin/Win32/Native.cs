@@ -26,6 +26,7 @@ internal static unsafe class Native
     public const uint SWP_ASYNCWINDOWPOS = 0x4000;
 
     // ShowWindow commands
+    public const int SW_HIDE = 0;
     public const int SW_MAXIMIZE = 3;
     public const int SW_SHOWNOACTIVATE = 4;
 

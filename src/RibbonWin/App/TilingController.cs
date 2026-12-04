@@ -117,39 +117,70 @@ internal sealed partial class TilingController : IDisposable
         RelayoutAll();
     }
 
-    /// <summary>Known windows whose app is now ignored: out of their strip (back to their original rect) and forgotten.</summary>
+    /// <summary>
+    /// Known windows whose app is now ignored leave their strip, back where they were, and are forgotten. Store app frames
+    /// have their app's name read again first (it may have been unknown when they were adopted). The foreground window
+    /// is given back afterwards.
+    /// </summary>
     private void ReleaseIgnored()
     {
-        foreach (var (hwnd, (process, cls)) in _names.ToList())
+        var foreground = _query.Foreground();
+        foreach (var (hwnd, names) in _names.ToList())
         {
-            if (!_ignore.Matches(process, cls)) continue;
-            if (_workspace.Find(hwnd) is { } found)
-            {
-                Unmanage(hwnd, found.Key, "its app was turned off in Settings");
-                continue;
-            }
-            // Minimized (a remembered slot) or hidden: put its restore position back to where it was before RibbonWin
-            // (as Unmanage does), then forget it, so it isn't re-tiled, and comes back where the user had it.
-            if (_originals.Remove(hwnd, out var o))
-            {
-                try
-                {
-                    if (_query.Exists(hwnd))
-                    {
-                        var target = RestoreTarget(o.Original, Monitors.All());
-                        if (_query.IsMinimized(hwnd)) _mover.RestoreMinimized(hwnd, target, o.WasMaximized);
-                        else _mover.Restore(hwnd, target, o.WasMaximized, IsOnCurrentDesktopOrFalse(hwnd));
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Log.Error($"Restoring 0x{hwnd:X} failed.", ex);
-                }
-            }
-            _workspace.Forget(hwnd);
-            _names.Remove(hwnd);
-            Log.Info($"0x{hwnd:X} (not in a strip) is no longer managed: its app was turned off in Settings.");
+            bool ignored = _ignore.Matches(names.Process, names.Class)
+                || (HostedApps.IsFrame(names.Class) && RecheckHostedName(hwnd, names));
+            if (ignored) Release(hwnd, "its app was turned off in Settings");
         }
+        try { GiveForegroundBack(foreground); }
+        catch (Exception ex) { Log.Error("Re-activating the foreground window failed.", ex); }
+    }
+
+    /// <summary>
+    /// Stops managing one window and puts it back where it was before RibbonWin: in a strip, through
+    /// <see cref="Unmanage"/>; minimized, its restore position; hidden (an app in the tray), only its placement, so it is
+    /// never shown or activated here.
+    /// </summary>
+    private void Release(nint hwnd, string why)
+    {
+        if (_workspace.Find(hwnd) is { } found)
+        {
+            Unmanage(hwnd, found.Key, why);
+            return;
+        }
+        if (_originals.Remove(hwnd, out var o))
+        {
+            try
+            {
+                if (_query.Exists(hwnd))
+                {
+                    var target = RestoreTarget(o.Original, Monitors.All());
+                    if (_query.IsMinimized(hwnd)) _mover.RestoreMinimized(hwnd, target, o.WasMaximized);
+                    else if (!_query.IsVisible(hwnd)) _mover.RestoreHidden(hwnd, target, o.WasMaximized);
+                    else _mover.Restore(hwnd, target, o.WasMaximized, IsOnCurrentDesktopOrFalse(hwnd));
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"Restoring 0x{hwnd:X} failed.", ex);
+            }
+        }
+        _workspace.Forget(hwnd);
+        _names.Remove(hwnd);
+        Log.Info($"0x{hwnd:X} (not in a strip) is no longer managed: {why}.");
+    }
+
+    /// <summary>
+    /// A Store app frame (<see cref="HostedApps"/>): reads the name of the app inside it again and keeps a new one (one
+    /// log line). True when that app is ignored, so the caller releases the window.
+    /// </summary>
+    private bool RecheckHostedName(nint hwnd, (string Process, string Class) names)
+    {
+        var resolved = WindowQuery.AppProcessName(hwnd);
+        var update = HostedApps.Check(names.Process, resolved, names.Class, _ignore);
+        if (update == NameUpdate.Same) return false;
+        _names[hwnd] = (resolved, names.Class);
+        Log.Info($"0x{hwnd:X} is {resolved}, not {names.Process}{(update == NameUpdate.RenamedAndIgnored ? "; that app is turned off" : "")}.");
+        return update == NameUpdate.RenamedAndIgnored;
     }
 
     /// <summary>
@@ -452,6 +483,18 @@ internal sealed partial class TilingController : IDisposable
     private void OnWinEvent(uint evt, nint hwnd)
     {
         if (Paused) return;
+        // A Store app frame may have been adopted before its app was known (named ApplicationFrameHost): read the name
+        // again on its next events, and let it go if that app is turned off.
+        if (evt is EventHooks.ObjectShow or EventHooks.MinimizeEnd or EventHooks.ObjectUncloaked
+                or EventHooks.SystemForeground or EventHooks.ObjectLocationChange
+            && _names.TryGetValue(hwnd, out var names) && HostedApps.ShouldResolve(names.Process, names.Class)
+            && RecheckHostedName(hwnd, names))
+        {
+            var foreground = _query.Foreground();
+            Release(hwnd, "its app is turned off in Settings");
+            GiveForegroundBack(foreground);
+            return;
+        }
         switch (evt)
         {
             case EventHooks.ObjectShow:

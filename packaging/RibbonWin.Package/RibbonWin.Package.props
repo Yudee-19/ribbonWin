@@ -34,7 +34,7 @@
   <!-- The manifest with AppIdentity.props's values (XmlPoke escapes them). -->
   <Target Name="RibbonWinWriteManifest" BeforeTargets="BeforeBuild">
     <PropertyGroup>
-      <_RwNs>&lt;Namespace Prefix='m' Uri='http://schemas.microsoft.com/appx/manifest/foundation/windows10' /&gt;&lt;Namespace Prefix='uap' Uri='http://schemas.microsoft.com/appx/manifest/uap/windows10' /&gt;</_RwNs>
+      <_RwNs>&lt;Namespace Prefix='m' Uri='http://schemas.microsoft.com/appx/manifest/foundation/windows10' /&gt;&lt;Namespace Prefix='uap' Uri='http://schemas.microsoft.com/appx/manifest/uap/windows10' /&gt;&lt;Namespace Prefix='desktop' Uri='http://schemas.microsoft.com/appx/manifest/desktop/windows10' /&gt;</_RwNs>
     </PropertyGroup>
     <Copy SourceFiles="$(MSBuildThisFileDirectory)Package.appxmanifest" DestinationFiles="$(RibbonWinManifest)" />
     <XmlPoke XmlInputPath="$(RibbonWinManifest)" Namespaces="$(_RwNs)" Query="/m:Package/m:Identity/@Name" Value="$(AppIdentityName)" />
@@ -44,5 +44,6 @@
     <XmlPoke XmlInputPath="$(RibbonWinManifest)" Namespaces="$(_RwNs)" Query="/m:Package/m:Properties/m:PublisherDisplayName" Value="$(AppPublisherDisplayName)" />
     <XmlPoke XmlInputPath="$(RibbonWinManifest)" Namespaces="$(_RwNs)" Query="/m:Package/m:Applications/m:Application/uap:VisualElements/@DisplayName" Value="$(AppDisplayName)" />
     <XmlPoke XmlInputPath="$(RibbonWinManifest)" Namespaces="$(_RwNs)" Query="/m:Package/m:Applications/m:Application/uap:VisualElements/@Description" Value="$(AppDescription)" />
+    <XmlPoke XmlInputPath="$(RibbonWinManifest)" Namespaces="$(_RwNs)" Query="/m:Package/m:Applications/m:Application/m:Extensions/desktop:Extension/desktop:StartupTask/@DisplayName" Value="$(AppDisplayName)" />
   </Target>
 </Project>

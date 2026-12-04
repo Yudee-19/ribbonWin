@@ -3,7 +3,7 @@
 The tiler has never been run by the people who built it. Running it rearranges your real windows. Work
 through this list on your own machine. Tray **Quit** puts every window back where it started.
 
-Logs are in `%APPDATA%\RibbonWin\log.txt` (packaged: `%LOCALAPPDATA%\Packages\*RibbonWin*\LocalCache\Roaming\RibbonWin`,
+Logs are in `%APPDATA%\RibbonWin\log.txt` (packaged: usually `%LOCALAPPDATA%\Packages\*RibbonWin*\LocalCache\Roaming\RibbonWin`,
 see [GUIDE.md section 8](GUIDE.md#8-where-ribbonwin-keeps-its-files)). `RibbonWin.exe --diag` shows what RibbonWin
 sees without moving anything. Shortcuts below are the defaults (stack Ctrl+Alt+K, unstack Ctrl+Alt+Shift+K, focus
 up/down Ctrl+Alt+Shift+↑/↓); where an older item names Ctrl+Alt+S / Ctrl+Alt+↑/↓, use those.
@@ -264,8 +264,8 @@ windows without the tiler.
 - [ ] Put all windows back: every window returns, tiling is paused, and the message names the resume shortcut.
 - [ ] Copy diagnostic info, paste into Notepad: monitors, touchpad, settings, version, log lines; no window titles.
 - [ ] Report a problem is hidden while the build has no report URL (`AppInfo.ReportProblemUrl` empty).
-- [ ] Settings file › Open opens `settings.json` in your editor (packaged: the file under the package's
-      `LocalCache\Roaming\RibbonWin`, and edits there take effect with Reload). Edit the gap, Reload: it applies.
+- [ ] Settings file › Open opens `settings.json` in your editor: the file RibbonWin is using (packaged, see the
+      packaged group below for which one). Edit the gap, save, Reload: it applies.
 - [ ] Reset all settings › Reset everything: the defaults are back; the tour doesn't reopen on the next start.
 
 **Welcome tour**
@@ -291,9 +291,17 @@ windows without the tiler.
 - [ ] Disable RibbonWin in Task Manager › Startup apps, then turn the switch on in Settings: a notification says
       it's off in Task Manager and how to turn it on there; the switch goes back to off. Enable it in Task Manager:
       the switch shows on when Settings reopens.
-- [ ] `log.txt` and `settings.json` are under `%LOCALAPPDATA%\Packages\*RibbonWin*\LocalCache\Roaming\RibbonWin`,
-      not in `%APPDATA%\RibbonWin`. Notifications show RibbonWin's name and the package's icon. Uninstalling
-      removes that folder and the Startup apps entry.
+- [ ] Clean PC (no `%APPDATA%\RibbonWin` before installing): `log.txt` and `settings.json` are under
+      `%LOCALAPPDATA%\Packages\*RibbonWin*\LocalCache\Roaming\RibbonWin`, and `%APPDATA%\RibbonWin` doesn't appear
+      in File Explorer. Notifications show RibbonWin's name and the package's icon. Uninstalling removes that folder
+      and the Startup apps entry.
+- [ ] PC that already has `%APPDATA%\RibbonWin` from a built-from-source run (quit that build first): install the
+      package and start it. It starts with your existing settings (e.g. a gap you had set) and doesn't show the tour
+      if you'd seen it. Change the gap in Settings, then Settings › Help › Settings file › Open: the file that opens
+      shows the new gap; note its path (real `%APPDATA%\RibbonWin` or the package folder). Quit and start again: the
+      gap is kept. Note where `log.txt` gets the new lines (both folders: `Get-ChildItem "$env:APPDATA\RibbonWin",
+      "$env:LOCALAPPDATA\Packages\*RibbonWin*\LocalCache\Roaming\RibbonWin"`). Uninstall: `%APPDATA%\RibbonWin`
+      is still there, the package folder is gone.
 
 ## Known limits
 - Admin (elevated) windows aren't managed unless RibbonWin itself runs as admin.

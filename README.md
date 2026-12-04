@@ -28,15 +28,31 @@ Building needs the .NET 10 SDK only (no Windows SDK or Visual Studio).
 ./publish.ps1           # dist\RibbonWin.exe: unpackaged, single file, win-x64; needs the .NET 10 Desktop Runtime
 dist\RibbonWin.exe      # starts the tiler; look for the tray icon
 ./publish-msix.ps1      # dist-msix\...\RibbonWin_<version>_x64.msix: self-contained, unsigned, for Partner Center
-./publish-msix.ps1 -TestSign   # also a copy signed with a self-signed test certificate (kept outside the repo)
+./publish-msix.ps1 -TestSign   # also a copy signed with a self-signed test certificate (kept outside the repo;
+                               # its .pfx password is printed once on the first run, then asked for)
 ```
 
 The MSIX is a single-project MSIX build of `src/RibbonWin` (`packaging/RibbonWin.Package`: manifest, logos and the
-MSBuild settings; the packaging tools come from NuGet). Before submitting to the Store, put the Partner Center
-identity (package name, publisher, display names) and the version in
-`packaging/RibbonWin.Package/AppIdentity.props`, the one place they live. The logos are rendered from the strip
-glyph by `packaging/RibbonWin.Package/make-logos.ps1` (Windows' default blue: Store and Start tiles can't follow the
-live accent the way the tray icon does).
+MSBuild settings; the packaging tools come from NuGet). Only that build targets `net10.0-windows10.0.22621.0` (the
+Windows SDK projection for the startup task and the package's folders, code under `#if RIBBONWIN_MSIX`); the
+unpackaged `dist\RibbonWin.exe` stays on `net10.0-windows` and small. The logos are rendered from the strip glyph by
+`packaging/RibbonWin.Package/make-logos.ps1` (Windows' default blue: Store and Start tiles can't follow the live
+accent the way the tray icon does).
+
+### Submitting to the Microsoft Store
+
+1. Reserve the name in Partner Center, then copy **Product management › Product identity** into
+   `packaging/RibbonWin.Package/AppIdentity.props` (package name, publisher, publisher display name, display name)
+   and set the version there (the package version is `<version>.0`; raise it for every submission).
+2. Optionally set the report-a-problem URL (`AppInfo.ReportProblemUrl` in `src/RibbonWin/Ui/AppInfo.cs`).
+3. Run `./publish-msix.ps1` and upload the unsigned `.msix` from `dist-msix` (the Store signs it).
+4. `runFullTrust` is a **restricted capability**: Partner Center asks why the app needs it. A suggested answer:
+
+   > RibbonWin is a desktop window manager (Win32, .NET). To arrange the user's windows it must move and resize other
+   > apps' top-level windows (SetWindowPos), watch window events across the desktop (SetWinEventHook), register global
+   > keyboard shortcuts (RegisterHotKey), read Precision Touchpad input (Raw Input), use a low-level mouse hook for
+   > Alt+mouse wheel, and send the Task View / show desktop keys for touchpad gestures (SendInput). None of this is possible from an app container, so the app runs as a full-trust desktop app. It
+   > sends nothing over the network itself and collects no data.
 
 Tests: `dotnet test tests/RibbonWin.Core.Tests`. Only one instance runs at a time; a second launch opens the
 running instance's Settings window.
@@ -130,8 +146,10 @@ on that window.
 
 Everything below is on the Settings window's pages (Strip, Gestures, Shortcuts, Layouts, Apps, Help and about);
 changes apply at once. Under the hood, files live in `%APPDATA%\RibbonWin`. The Store build uses the same path, but
-Windows redirects it to `%LOCALAPPDATA%\Packages\<package>\LocalCache\Roaming\RibbonWin` (removed on uninstall);
-Settings › Help › Settings file › Open opens the real file either way:
+Windows puts the files it **creates** there in `%LOCALAPPDATA%\Packages\<package>\LocalCache\Roaming\RibbonWin`
+(removed on uninstall). Files that already existed in `%APPDATA%\RibbonWin` (from a built-from-source run) are used
+and changed in place, and stay after an uninstall. Settings › Help › Settings file › Open opens the file in use
+either way ([guide, section 8](docs/GUIDE.md#8-where-ribbonwin-keeps-its-files)):
 
 - `settings.json`: created with defaults on first run
 - `state.json`: crash-recovery state, deleted after a clean restore

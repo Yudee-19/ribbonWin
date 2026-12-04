@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   RibbonWin's MSIX manifest. Built by publish-msix.ps1 (single-project MSIX, see RibbonWin.Package.props).
-  Identity Name/Publisher/Version, the display names and the description are written at build time from
-  AppIdentity.props: change them there, not here.
+  Identity Name/Publisher/Version, the display names (also the startup task's) and the description are written at
+  build time from AppIdentity.props: change them there, not here.
 -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
@@ -43,7 +43,7 @@
       <Extensions>
         <!-- Start with Windows. Off until the welcome tour or Settings turns it on (App/StartupRegistration.cs). -->
         <desktop:Extension Category="windows.startupTask" Executable="RibbonWin.exe" EntryPoint="Windows.FullTrustApplication">
-          <desktop:StartupTask TaskId="RibbonWinStartup" Enabled="false" DisplayName="RibbonWin" />
+          <desktop:StartupTask TaskId="RibbonWinStartup" Enabled="false" DisplayName="from AppIdentity.props" />
         </desktop:Extension>
       </Extensions>
     </Application>

@@ -39,8 +39,9 @@ You need Windows 11 (22H2 or later).
   `..._TestSigned.msix` and choose Install.
 - **From source:** see [Appendix A](#appendix-a-build-and-run-from-source).
 
-Uninstall a Store or test package from **Windows Settings › Apps › Installed apps › RibbonWin**. That also removes
-its settings and log (see [section 8](#8-where-ribbonwin-keeps-its-files)).
+Uninstall a Store or test package from **Windows Settings › Apps › Installed apps › RibbonWin**. That removes the
+files the package created, but not files that were already in `%APPDATA%\RibbonWin` from a built-from-source run
+(see [section 8](#8-where-ribbonwin-keeps-its-files)).
 
 ---
 
@@ -196,19 +197,21 @@ The keys above are the defaults; **Settings › Shortcuts** shows yours.
 
 `settings.json` (everything on the Settings pages), `ui-state.json` (whether you've seen the tour),
 `state.json` (crash recovery) and `log.txt` (rolls over to `log.old.txt` at 1 MB). RibbonWin always uses
-`%APPDATA%\RibbonWin`, but where that really is depends on how you installed it:
+`%APPDATA%\RibbonWin`, but where each file really is depends on how you installed it:
 
 | Installed | The real folder |
 |---|---|
 | Built from source (`dist\RibbonWin.exe`) | `%APPDATA%\RibbonWin` |
-| Microsoft Store or test package | `%LOCALAPPDATA%\Packages\<RibbonWin package>\LocalCache\Roaming\RibbonWin`. Windows redirects the packaged app's `%APPDATA%` there and deletes it when you uninstall |
+| Microsoft Store or test package, on a PC that never ran a built-from-source RibbonWin | `%LOCALAPPDATA%\Packages\<RibbonWin package>\LocalCache\Roaming\RibbonWin`. Windows puts the files the packaged app **creates** under `%APPDATA%` there, and deletes that folder when you uninstall |
+| Microsoft Store or test package, on a PC that already has `%APPDATA%\RibbonWin` from a built-from-source run | **Both.** Files that already existed there (usually `settings.json`, `ui-state.json`, `log.txt`) are used and changed **in place**, so the packaged app keeps your settings, and they **stay after you uninstall**. Files it creates new go to the package folder above |
 
-**Settings › Help › Settings file › Open** always opens the right file. To find the packaged folder yourself:
+RibbonWin saves `settings.json` by writing a new file and swapping it in, so on such a PC a copy can also appear
+in the package folder after a change. **Settings › Help › Settings file › Open** always opens the file RibbonWin is
+actually using (it compares the two). To look yourself:
 ```powershell
-Get-ChildItem "$env:LOCALAPPDATA\Packages\*RibbonWin*\LocalCache\Roaming\RibbonWin"
+Get-ChildItem "$env:APPDATA\RibbonWin", "$env:LOCALAPPDATA\Packages\*RibbonWin*\LocalCache\Roaming\RibbonWin" -ErrorAction SilentlyContinue
 ```
-A packaged RibbonWin that finds a `settings.json` from an earlier built-from-source run in the real
-`%APPDATA%\RibbonWin` starts with those settings.
+To remove everything after uninstalling the package, also delete `%APPDATA%\RibbonWin` if it exists.
 
 ---
 
@@ -222,10 +225,10 @@ A packaged RibbonWin that finds a `settings.json` from an earlier built-from-sou
 | Swipe up/down does nothing | Is an admin (elevated) window in front? Windows blocks the keys RibbonWin sends to it |
 | A shortcut does nothing | Another app may own it: **Settings › Shortcuts** marks it; pick another one |
 | Start with Windows won't turn on | Packaged: turn RibbonWin on in **Task Manager › Startup apps** (the notification says so). If your organization manages the PC, its policy may decide |
-| Settings opens by itself when you sign in | Two copies start with Windows (e.g. a built-from-source one and the Store one). Turn Start with Windows off in the one you don't use, or delete `RibbonWin.lnk` from `shell:startup` |
+| Settings opens by itself when you sign in | Two copies start with Windows (e.g. a built-from-source one and the Store one). Turn Start with Windows off in the one you don't use, or delete `RibbonWin.lnk` from `shell:startup`. With both builds installed, starting either one while the other runs just opens the running one's Settings |
 | Windows ended up in odd places | Flyout → **Quit**, or **Settings › Help › Put all windows back**. If RibbonWin was hard-stopped, start it and then Quit |
 | Something else is wrong | **Settings › Help › Copy diagnostic info** and paste it into your report |
-| Start completely fresh | **Settings › Help › Reset all settings**. Built from source, you can also quit RibbonWin and delete `%APPDATA%\RibbonWin`; packaged, uninstalling removes everything |
+| Start completely fresh | **Settings › Help › Reset all settings**. Or quit RibbonWin and delete `%APPDATA%\RibbonWin`; packaged, also uninstall (that removes the package folder, but not `%APPDATA%\RibbonWin`, see [section 8](#8-where-ribbonwin-keeps-its-files)) |
 
 ---
 
@@ -264,7 +267,10 @@ cd D:\Projects\kajkarma\meetribbon; .\publish-msix.ps1            # dist-msix\..
 It needs only the .NET 10 SDK (the packaging tools come from NuGet) and builds a self-contained win-x64 app, so
 the package doesn't need the .NET runtime. `-TestSign` writes the certificate to
 `%LOCALAPPDATA%\RibbonWin-TestCert` (never into the repository) and installs nothing; see [section 2](#2-install)
-for installing the test package. The app name, publisher and version are in
+for installing the test package. The `.pfx` is password-protected: the first run prints a generated password
+**once** (it isn't stored anywhere); later runs ask for it, or take
+`-CertPassword (Read-Host -AsSecureString)`. Lost it? Delete that folder and the next run makes a new
+certificate (import its new `.cer` on the test PC). The app name, publisher and version are in
 `packaging\RibbonWin.Package\AppIdentity.props`.
 
 ### Start and stop the unpackaged app
@@ -304,7 +310,8 @@ It ends when you close its windows.
 ```bash
 tail -f "$APPDATA/RibbonWin/log.txt"
 ```
-Packaged: `Get-Content -Wait (Get-ChildItem "$env:LOCALAPPDATA\Packages\*RibbonWin*\LocalCache\Roaming\RibbonWin\log.txt")`.
+Packaged: `Get-Content -Wait (Get-ChildItem "$env:LOCALAPPDATA\Packages\*RibbonWin*\LocalCache\Roaming\RibbonWin\log.txt")`,
+or `%APPDATA%\RibbonWin\log.txt` if that existed before the package was installed ([section 8](#8-where-ribbonwin-keeps-its-files)).
 RibbonWin logs every layout start and end with its reason, plus anything unusual.
 
 ## Appendix C: Crash safety (optional)

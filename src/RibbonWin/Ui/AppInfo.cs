@@ -24,11 +24,12 @@ internal static class AppInfo
     public static bool IsPackaged { get; } = Toasts.IsPackaged();
 
     /// <summary>
-    /// Packaged: the package's LocalCache\Roaming folder, where Windows puts what the app writes under %APPDATA%.
-    /// Null when unpackaged, or if Windows couldn't say.
+    /// Packaged: the package's LocalCache\Roaming folder, where Windows puts the files the app creates under %APPDATA%.
+    /// Null when unpackaged (and in the unpackaged build, which has no packaged code), or if Windows couldn't say.
     /// </summary>
     private static readonly Lazy<string?> RedirectedAppData = new(() =>
     {
+#if RIBBONWIN_MSIX
         if (!IsPackaged) return null;
         try
         {
@@ -40,14 +41,38 @@ internal static class AppInfo
             Log.Error("Reading the package's LocalCache folder failed.", ex);
             return null;
         }
+#else
+        return null;
+#endif
     });
 
     /// <summary>
-    /// The path another app (Notepad, File Explorer) must use for a file or folder under %APPDATA%\RibbonWin: the
-    /// same path unpackaged; packaged, the redirected copy (<see cref="DataPaths.Real"/>).
+    /// The path another app (Notepad, File Explorer) must use for a file or folder under %APPDATA%\RibbonWin: the file
+    /// the app is actually using (<see cref="DataPaths.Real"/>). Unpackaged, the path itself.
     /// </summary>
     public static string RealPath(string path) =>
-        DataPaths.Real(path, AppData, RedirectedAppData.Value, p => File.Exists(p) || Directory.Exists(p));
+        DataPaths.Real(path, AppData, RedirectedAppData.Value, p => File.Exists(p) || Directory.Exists(p),
+            redirected => Directory.Exists(redirected) || SameFile(path, redirected));
+
+    /// <summary>
+    /// Whether the redirected copy is what the app reads at <paramref name="path"/> (its merged view): same size, same
+    /// write time and same bytes. A real file changed in place differs from a stale redirected copy.
+    /// </summary>
+    private static bool SameFile(string path, string redirected)
+    {
+        try
+        {
+            var seen = new FileInfo(path);
+            var copy = new FileInfo(redirected);
+            if (!seen.Exists || !copy.Exists || seen.Length != copy.Length || seen.LastWriteTimeUtc != copy.LastWriteTimeUtc)
+                return false;
+            return File.ReadAllBytes(path).AsSpan().SequenceEqual(File.ReadAllBytes(redirected));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return true; // can't tell: the redirected copy is where new writes go
+        }
+    }
 
     /// <summary>"1.0.0" (the informational version without the source-revision suffix).</summary>
     public static string Version { get; } = ReadVersion();

@@ -59,8 +59,13 @@ public sealed class Workspace
     public IEnumerable<StripKey> KeysForDesktop(Guid desktop) =>
         _strips.Keys.Where(k => k.Desktop == desktop);
 
+    /// <param name="present">Device paths of the monitors that exist now.</param>
+    /// <param name="primary">Must be one of <paramref name="present"/>: removed monitors' windows move there.</param>
     public IReadOnlyList<StripKey> OnMonitorsChanged(IReadOnlyCollection<string> present, string primary)
     {
+        if (!present.Contains(primary))
+            throw new ArgumentException($"Primary monitor '{primary}' is not among the present monitors.", nameof(primary));
+
         var changed = new List<StripKey>();
         void Mark(StripKey key) { if (!changed.Contains(key)) changed.Add(key); }
 

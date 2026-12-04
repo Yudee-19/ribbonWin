@@ -8,8 +8,9 @@ namespace RibbonWin.App;
 /// <summary>
 /// Turns window events and hotkeys into Workspace changes and applies the resulting layout.
 /// Everything here runs on the UI thread (WinEvent callbacks, timers, hotkeys).
+/// Virtual-desktop and display handling is in TilingController.Displays.cs.
 /// </summary>
-internal sealed class TilingController : IDisposable
+internal sealed partial class TilingController : IDisposable
 {
     private const int LayoutDelayMs = 30;
     private const int SaveDelayMs = 500;
@@ -28,6 +29,7 @@ internal sealed class TilingController : IDisposable
     private readonly WinFormsTimer _layoutTimer = new() { Interval = LayoutDelayMs };
     private readonly WinFormsTimer _saveTimer = new() { Interval = SaveDelayMs };
     private EventHooks? _hooks;
+    private DisplayWatcher? _display;
     private Workspace _workspace = new();
     private IReadOnlyList<WindowState> _saved = [];
     private Settings _settings = null!;
@@ -56,6 +58,9 @@ internal sealed class TilingController : IDisposable
         AdoptExisting();
         _hooks = new EventHooks();
         _hooks.WinEvent += OnWinEvent;
+        _display = new DisplayWatcher(SynchronizationContext.Current
+            ?? throw new InvalidOperationException("Start must be called on the UI thread."));
+        _display.Changed += OnDisplayChanged;
     }
 
     /// <summary>
@@ -94,12 +99,19 @@ internal sealed class TilingController : IDisposable
         KeyValuePair<nint, (Rect Original, bool WasMaximized)>[] snapshot;
         try { snapshot = _originals.ToArray(); }
         catch (InvalidOperationException) { snapshot = []; }
+        IReadOnlyList<MonitorInfo> monitors = [];
+        if (snapshot.Length > 0)
+        {
+            try { monitors = Monitors.All(); }
+            catch (Exception ex) { Log.Error("Enumerating monitors for restore failed.", ex); }
+        }
 
-        foreach (var (hwnd, (original, wasMaximized)) in snapshot)
+        foreach (var (hwnd, (recorded, wasMaximized)) in snapshot)
         {
             try
             {
                 if (!_query.Exists(hwnd)) continue;
+                var original = RestoreTarget(recorded, monitors);
                 // Moving a minimized window would only move its icon; set its restore position instead.
                 if (_query.IsMinimized(hwnd)) _mover.RestoreMinimized(hwnd, original, wasMaximized);
                 else _mover.Restore(hwnd, original, wasMaximized);
@@ -113,6 +125,7 @@ internal sealed class TilingController : IDisposable
         _originals.Clear();
         _names.Clear();
         _snap.Clear();
+        _drags.Clear(); // a drag interrupted by Pause never gets its MOVESIZEEND handled
         _pendingLayout.Clear();
         _workspace = new Workspace();
         _saved = [];
@@ -126,16 +139,6 @@ internal sealed class TilingController : IDisposable
         {
             Log.Error("Cleaning up after restore failed.", ex);
         }
-    }
-
-    // Task 10 fills these in.
-    public void OnDisplayChanged() => RelayoutAll();
-
-    public void OnDesktopChanged()
-    {
-        if (Paused) return;
-        _currentDesktop = _desktops.Current();
-        RelayoutAll();
     }
 
     public void OnHotkey(HotkeyAction action)
@@ -182,6 +185,9 @@ internal sealed class TilingController : IDisposable
         _desktops.CurrentChanged -= OnDesktopChanged;
         _hooks?.Dispose();
         _hooks = null;
+        if (_display is not null) _display.Changed -= OnDisplayChanged;
+        _display?.Dispose();
+        _display = null;
         _layoutTimer.Dispose();
         _saveTimer.Dispose();
     }
@@ -313,6 +319,9 @@ internal sealed class TilingController : IDisposable
                     OnGone(hwnd, destroyed: false);
                 break;
             case EventHooks.SystemForeground:
+                // Cheap re-check: a switch can show up here before the registry watcher reports it.
+                if (_desktops.Current() is var current && current != Guid.Empty && current != _currentDesktop)
+                    OnDesktopChanged();
                 OnForeground(hwnd);
                 break;
             case EventHooks.MoveSizeStart:
@@ -432,12 +441,16 @@ internal sealed class TilingController : IDisposable
 
         // Keyboard Snap / Snap Layouts: a resize we didn't cause, outside a user drag. SnapDetector ignores our
         // own moves (including events delivered re-entrantly during Apply) and windows that refuse a size.
-        if (maximized || _drags.IsActive(hwnd)) return;
+        // While a display change settles, Windows itself moves and resizes windows; that is not a Snap.
+        if (maximized || _drags.IsActive(hwnd) || _display?.Settling == true) return;
         var visible = _query.VisibleBounds(hwnd);
         if (!_snap.IsUserResize(hwnd, visible.Width, Environment.TickCount64)) return;
         if (Monitors.All().FirstOrDefault(m => m.DevicePath == found.Key.Monitor) is not { } monitor) return;
 
-        found.Column.Width = WidthSteps.Nearest(visible.Width, monitor.WorkArea.Width, _settings.Gap, _settings.WidthSteps);
+        var width = WidthSteps.Nearest(visible.Width, monitor.WorkArea.Width, _settings.Gap, _settings.WidthSteps);
+        // Same step as now: a slow app settling near its column width (or refusing it). Re-laying out would loop.
+        if (Math.Abs(width - found.Column.Width) < 1e-6) return;
+        found.Column.Width = width;
         RequestLayout(found.Key);
     }
 

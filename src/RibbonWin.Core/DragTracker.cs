@@ -16,4 +16,7 @@ public sealed class DragTracker
 
     /// <summary>True while a user drag or resize of this window is in progress.</summary>
     public bool IsActive(nint hwnd) => _started.Contains(hwnd);
+
+    /// <summary>Forgets every drag in progress (e.g. one interrupted by Pause, whose MOVESIZEEND we ignored).</summary>
+    public void Clear() => _started.Clear();
 }

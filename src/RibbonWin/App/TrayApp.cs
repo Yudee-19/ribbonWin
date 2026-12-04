@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using RibbonWin.Core;
 using RibbonWin.Win32;
 
@@ -19,6 +20,7 @@ internal sealed class TrayApp : ApplicationContext
     private readonly NotifyIcon _icon;
     private readonly nint _iconHandle;
     private readonly ToolStripMenuItem _pauseItem;
+    private readonly ToolStripMenuItem _startupItem;
     private Settings _settings;
     private bool _disposed;
 
@@ -34,14 +36,19 @@ internal sealed class TrayApp : ApplicationContext
         _hotkeys.Pressed += _controller.OnHotkey;
 
         _pauseItem = new ToolStripMenuItem("Pause", null, (_, _) => TogglePause());
+        _startupItem = new ToolStripMenuItem("Start with Windows", null, (_, _) => ToggleStartWithWindows());
         var menu = new ContextMenuStrip();
         menu.Items.Add(_pauseItem);
         menu.Items.Add("Reload settings", null, (_, _) => ReloadSettings());
         menu.Items.Add("Open settings file", null, (_, _) => OpenSettingsFile());
-        menu.Items.Add(new ToolStripMenuItem("Start with Windows") { Enabled = false }); // Task 10
+        menu.Items.Add(_startupItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Quit", null, (_, _) => Quit());
-        menu.Opening += (_, _) => _pauseItem.Text = _controller.Paused ? "Resume" : "Pause";
+        menu.Opening += (_, _) =>
+        {
+            _pauseItem.Text = _controller.Paused ? "Resume" : "Pause";
+            _startupItem.Checked = StartupShortcut.IsEnabled();
+        };
 
         var icon = CreateIcon(out _iconHandle);
         _icon = new NotifyIcon { Icon = icon, Text = AppName, ContextMenuStrip = menu, Visible = true };
@@ -124,6 +131,21 @@ internal sealed class TrayApp : ApplicationContext
         if (error is not null) messages.Add($"{error} Keeping the previous settings.");
         messages.AddRange(RegisterHotkeys(settings));
         if (messages.Count > 0) Notify("RibbonWin settings", string.Join(Environment.NewLine, messages));
+    }
+
+    private void ToggleStartWithWindows()
+    {
+        try
+        {
+            StartupShortcut.Set(!StartupShortcut.IsEnabled());
+        }
+        catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException
+                                       or InvalidOperationException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+        {
+            Log.Error("Changing Start with Windows failed.", ex);
+            Notify("RibbonWin", $"Could not change Start with Windows: {ex.Message}");
+        }
+        _startupItem.Checked = StartupShortcut.IsEnabled();
     }
 
     private void OpenSettingsFile()

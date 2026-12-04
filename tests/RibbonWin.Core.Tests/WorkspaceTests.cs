@@ -136,4 +136,12 @@ public class WorkspaceTests
         Assert.Contains(Ext, changed);
         Assert.Empty(ws.OnMonitorsChanged(Both, "LAPTOP"));
     }
+
+    [Fact]
+    public void OnMonitorsChanged_PrimaryNotPresent_Throws()
+    {
+        var ws = Docked();
+        Assert.Throws<ArgumentException>(() => ws.OnMonitorsChanged(OnlyLaptop, "EXT"));
+        Assert.Equal(new nint[] { 2, 3 }, Hwnds(ws.Strips[Ext]));
+    }
 }

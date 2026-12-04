@@ -29,4 +29,46 @@ public class GeometryTests
         var r = new Rect(10, 20, 300, 400);
         Assert.Equal(r, Geometry.ScreenToWorkspace(r, monitor, work));
     }
+
+    [Fact]
+    public void Intersects_OverlapOnly()
+    {
+        var a = new Rect(0, 0, 100, 100);
+        Assert.True(Geometry.Intersects(a, new Rect(50, 50, 100, 100)));
+        Assert.False(Geometry.Intersects(a, new Rect(100, 0, 100, 100))); // touching edges
+        Assert.False(Geometry.Intersects(a, new Rect(-3000, 0, 100, 100)));
+    }
+
+    [Fact]
+    public void CenterIn_KeepsSizeWhenItFits()
+    {
+        var work = new Rect(0, 0, 1920, 1032);
+        Assert.Equal(new Rect(560, 216, 800, 600), Geometry.CenterIn(new Rect(2500, 300, 800, 600), work));
+    }
+
+    [Fact]
+    public void CenterIn_ClampsToWorkArea()
+    {
+        var work = new Rect(100, 40, 1820, 1000);
+        Assert.Equal(new Rect(100, 40, 1820, 1000), Geometry.CenterIn(new Rect(2500, 0, 2560, 1400), work));
+        Assert.Equal(new Rect(110, 40, 1800, 1000), Geometry.CenterIn(new Rect(2500, 0, 1800, 1400), work));
+    }
+
+    [Fact]
+    public void AddFrameMargins_AddsInvisibleBorders()
+    {
+        var window = new Rect(93, 100, 814, 607);   // GetWindowRect: 7 px borders left/right/bottom
+        var frame = new Rect(100, 100, 800, 600);   // DWM extended frame bounds
+        Assert.Equal(new Rect(3, 10, 214, 307), Geometry.AddFrameMargins(new Rect(10, 10, 200, 300), window, frame));
+    }
+
+    [Fact]
+    public void AddFrameMargins_MarginBeyondLimit_ReturnsVisibleAsIs()
+    {
+        var icon = new Rect(-32000, -32000, 160, 28); // GetWindowRect on a minimized window
+        var frame = new Rect(100, 100, 800, 600);
+        var visible = new Rect(10, 10, 200, 300);
+        Assert.Equal(visible, Geometry.AddFrameMargins(visible, icon, frame, maxMargin: 16));
+        Assert.NotEqual(visible, Geometry.AddFrameMargins(visible, icon, frame));
+    }
 }

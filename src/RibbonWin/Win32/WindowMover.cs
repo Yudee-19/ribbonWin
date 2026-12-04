@@ -8,6 +8,8 @@ namespace RibbonWin.Win32;
 internal sealed class WindowMover
 {
     private const uint Flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+    /// <summary>Largest believable invisible-border width; real ones are about 7 px (more at high DPI).</summary>
+    private const int MaxFrameMargin = 16;
 
     public void Apply(IReadOnlyList<WindowPlacement> placements)
     {
@@ -38,8 +40,9 @@ internal sealed class WindowMover
     /// <summary>
     /// Restores a minimized window's normal (and maximized) state without un-minimizing it, so it reappears at
     /// <paramref name="original"/> when the user restores it. rcNormalPosition is an OUTER rect in workspace
-    /// coordinates. Approximation: the invisible-border margins are measured on the minimized window
-    /// (DWM still reports its frame there); if that fails the visible rect is used as is (off by the ~7 px border).
+    /// coordinates. Approximation: the invisible-border margins are measured on the minimized window; GetWindowRect
+    /// there can report the -32000 icon rect, so margins over <see cref="MaxFrameMargin"/> are not trusted and the
+    /// visible rect is used as is (off by the ~7 px border).
     /// </summary>
     public void RestoreMinimized(nint hwnd, Rect original, bool maximize)
     {
@@ -50,7 +53,7 @@ internal sealed class WindowMover
             return;
         }
         var monitor = Monitors.ForRect(original);
-        var r = Geometry.ScreenToWorkspace(ToOuter(hwnd, original), monitor.Bounds, monitor.WorkArea);
+        var r = Geometry.ScreenToWorkspace(ToOuter(hwnd, original, MaxFrameMargin), monitor.Bounds, monitor.WorkArea);
         placement.rcNormalPosition = new RECT { Left = r.X, Top = r.Y, Right = r.Right, Bottom = r.Bottom };
         placement.showCmd = SW_SHOWMINNOACTIVE;
         placement.flags = maximize ? placement.flags | WPF_RESTORETOMAXIMIZED : placement.flags & ~WPF_RESTORETOMAXIMIZED;
@@ -82,16 +85,11 @@ internal sealed class WindowMover
     }
 
     /// <summary>Adds the invisible-border margins (GetWindowRect minus extended frame bounds) to a visible rect.</summary>
-    private static Rect ToOuter(nint hwnd, Rect visible)
+    private static Rect ToOuter(nint hwnd, Rect visible, int maxMargin = int.MaxValue)
     {
         if (!GetWindowRect(hwnd, out var w)
             || DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, out RECT f, Marshal.SizeOf<RECT>()) != 0)
             return visible;
-
-        int left = visible.X + (w.Left - f.Left);
-        int top = visible.Y + (w.Top - f.Top);
-        int right = visible.Right + (w.Right - f.Right);
-        int bottom = visible.Bottom + (w.Bottom - f.Bottom);
-        return new Rect(left, top, right - left, bottom - top);
+        return Geometry.AddFrameMargins(visible, WindowQuery.ToRect(w), WindowQuery.ToRect(f), maxMargin);
     }
 }

@@ -48,4 +48,16 @@ public class DragTrackerTests
         t.OnMoveSizeEnd(1);
         Assert.False(t.IsActive(1));
     }
+
+    [Fact]
+    public void Clear_ForgetsDragsInProgress()
+    {
+        var t = new DragTracker();
+        t.OnMoveSizeStart(1);
+        t.OnMoveSizeStart(2);
+        t.Clear();
+        Assert.False(t.IsActive(1));
+        Assert.False(t.IsActive(2));
+        Assert.False(t.OnMoveSizeEnd(1));
+    }
 }

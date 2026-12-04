@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RibbonWin.Core/RibbonWin.Core.csproj" />
+    <Project Path="src/RibbonWin/RibbonWin.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RibbonWin.Core.Tests/RibbonWin.Core.Tests.csproj" />
+  </Folder>
+</Solution>

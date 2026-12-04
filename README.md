@@ -3,8 +3,8 @@
 A scrolling-strip window manager for Windows 11, modeled on Ribbon for Mac. It runs from the system
 tray. On each virtual desktop and monitor, app windows sit side by side in one horizontal strip. A new
 window opens to the right of the focused one without resizing the others, and moving focus scrolls the
-strip so the focused window is fully visible. When RibbonWin pauses, quits or crashes, your windows go
-back to where they were.
+strip so the focused window is fully visible. When RibbonWin pauses or quits, your windows go
+back to where they were, and after a crash they are put back on the next start.
 
 ## Requirements
 
@@ -40,7 +40,7 @@ Files live in `%APPDATA%\RibbonWin`:
 
 - `settings.json`: created with defaults on first run
 - `state.json`: crash-recovery state, deleted after a clean restore
-- `log.txt`: log for debugging misbehaving apps
+- `log.txt`: log for debugging misbehaving apps (rolls over to `log.old.txt` at 1 MB)
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -81,8 +81,8 @@ that console. Useful when a window isn't being tiled.
   their old monitor, order and widths when it comes back.
 - Maximizing a window is a temporary full screen: it keeps its slot in the strip and returns to its
   column when un-maximized.
-- Pausing, quitting (tray, Ctrl+C, logoff) restores every managed window to its original position and
-  maximized state. After a crash, the next start uses `state.json` to restore and re-order windows.
+- Pausing, quitting (tray Quit, logoff or shutdown) restores every managed window to its original position and
+  maximized state. After a crash, an unhandled exception restores windows immediately; after a hard kill the next start uses `state.json` to restore and re-order windows.
 - Dragging a window to another monitor moves it into that monitor's strip.
 
 ## Known limits

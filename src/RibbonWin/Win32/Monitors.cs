@@ -29,6 +29,10 @@ internal static class Monitors
         return Describe(MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST));
     }
 
+    /// <summary>The monitor at (or nearest) a screen point, for a cursor position captured earlier.</summary>
+    public static MonitorInfo AtPoint(int x, int y) =>
+        Describe(MonitorFromPoint(new POINT { X = x, Y = y }, MONITOR_DEFAULTTONEAREST));
+
     private static MonitorInfo Describe(nint hMonitor)
     {
         var info = new MONITORINFOEX { cbSize = Marshal.SizeOf<MONITORINFOEX>(), szDevice = "" };

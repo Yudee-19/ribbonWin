@@ -169,6 +169,43 @@ Open 4 windows (A B C D, half width) on one monitor.
       stack; it is put back in its slot once.
 - [ ] A window that refuses a short height (minimum size) in a stack is left at the size it takes; nothing loops.
 
+## 9. Layouts
+Open 7 windows (A..G) on one monitor; focus them in the order G F E D C B A (A last). Keep `log.txt` open: each
+layout start / end logs one line with the shape, the window count and the reason.
+- [ ] Each shape: Ctrl+Alt+Shift+2, 3, [, ], 4, 5, 6 in turn: the cells match the README table, with the usual gap
+      around and between them. A is in cell 1, then B, C... (most recent first). The other windows are out of view
+      (a 12 px sliver at the left edge on one monitor, nothing visible at a shared edge). Each new layout replaces
+      the previous one.
+- [ ] Fewer windows than cells: with 3 windows, Ctrl+Alt+Shift+6 gives stack left; with 1 window, full screen.
+      Minimize all but 2, Ctrl+Alt+Shift+4: 2 across. Maximized and minimized windows are never taken.
+- [ ] Back to the strip: note the strip (order, widths, a stack, scroll), apply the 4 grid, Ctrl+Alt+Shift+Backspace:
+      the strip is exactly as noted, the stack intact, the focused window still focused and in view.
+- [ ] Clicking a waiting window: in a 2-across layout, click the sliver (or Alt+Tab to a waiting window): the layout
+      ends and the strip scrolls to that window.
+- [ ] Closing a cell window keeps the layout: in a 4 grid, close the focused cell window: its cell stays empty, the
+      other three don't move, no waiting window appears, and focus goes to the most recently used cell window.
+      Minimize a cell window: same. Restore it: the layout ends and the strip shows it.
+- [ ] A new app ends the layout: in a 3-in-a-row layout, open Notepad: the layout ends and Notepad is visible next
+      to the focused column.
+- [ ] Gestures and strip shortcuts end it first: in a layout, Ctrl+Alt+→ goes back to the strip, then focuses the
+      next column. Same for Ctrl+Alt+Shift+←/→, Ctrl+Alt+R, Ctrl+Alt+S, Ctrl+Alt+Shift+S, a three-finger slide and
+      Alt+wheel (the strip comes back, then slides).
+- [ ] ↑/↓ between cells: in stack left, Ctrl+Alt+↓ from cell 1 goes to cell 2, ↑ comes back; ↑/↓ in the right
+      (full-height) cell does nothing. In a 4 / 6 grid ↑/↓ move within a column of cells. Into an empty cell: nothing.
+- [ ] Snap and drag: Win+← on a cell window: it snaps and leaves its cell (the cell stays empty, the layout stays).
+      Drag a cell window by its title bar: it stays where dropped. Maximize a cell window, then restore it: it goes
+      back to its cell. Ctrl+Alt+N on a cell window sends it to the other monitor's strip; its cell stays empty.
+- [ ] Tray menu: right-click the tray icon → Layouts: the 7 shapes with pictures and Back to the strip, each with
+      its shortcut text (edit a layout hotkey in settings.json and Reload settings: the text follows). Picking one
+      acts on the monitor the pointer was on when the menu opened.
+- [ ] Two monitors: a 4 grid on one monitor and 2 across on the other at the same time; back to the strip on one
+      leaves the other's layout on. Clicking a window on the other monitor doesn't end this one's layout. Waiting
+      windows at the shared edge are never visible on the other monitor.
+- [ ] Desktop switch: with a layout on, switch desktop and back: the strip is back (no layout). Same after docking
+      or undocking.
+- [ ] Pause and Quit: with a layout on, Pause: every window goes back to its original place (from before
+      RibbonWin). Resume: plain strips, no layout. With a layout on, Quit: same restore.
+
 ## Known limits
 - Admin (elevated) windows aren't managed unless RibbonWin itself runs as admin.
 - Full-width columns on the middle of three side-by-side monitors keep a 12 px sliver at the shared edge.

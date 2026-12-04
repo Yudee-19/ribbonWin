@@ -28,6 +28,7 @@ internal sealed partial class TilingController
         if (Paused) return;
         var current = _desktops.Current();
         if (current == Guid.Empty) return; // unknown (registry unreadable and no desktop for the foreground): keep the cache
+        if (current != _currentDesktop) DropAllLayouts("desktop switch");
         _currentDesktop = current;
         // A pinned window is on every desktop; one that isn't on this one was unpinned (or closed).
         _pinned.RemoveWhere(hwnd => !_desktops.IsOnCurrentDesktop(hwnd));
@@ -53,6 +54,7 @@ internal sealed partial class TilingController
         }
 
         if (_slide is not null) _slide.Stale = true; // its monitor geometry may be gone; layouts resume now
+        DropAllLayouts("display change");
         var present = monitors.Select(m => m.DevicePath).ToHashSet(StringComparer.Ordinal);
         var changed = _workspace.OnMonitorsChanged(present, primary.DevicePath);
         Log.Info($"Display change: {monitors.Count} monitors, {changed.Count} strips re-keyed.");

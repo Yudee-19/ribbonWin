@@ -155,6 +155,21 @@ public static class Layout
     }
 
     /// <summary>
+    /// Where a full-height column of <paramref name="width"/> goes when it is far past the strip's LEFT edge, as
+    /// <see cref="Compute"/> places it: parked out of view at a shared edge, else the sliver. The windows a temporary
+    /// layout (<see cref="ActiveLayout"/>) doesn't use share this one spot. Hwnd is 0.
+    /// </summary>
+    public static WindowPlacement ParkedSpot(Rect workArea, LayoutSettings s, StripEdges? edges, int width)
+    {
+        edges ??= StripEdges.Free;
+        int height = workArea.Height - 2 * s.Gap;
+        if (edges.LeftShared && edges.Parking?.Find(true, width, height, workArea) is { } parked)
+            return new WindowPlacement(0, parked, Parked: true);
+        return new WindowPlacement(0, new Rect(workArea.X + s.EdgeSliver - width, workArea.Y + s.Gap, width, height),
+            Parked: edges.LeftShared);
+    }
+
+    /// <summary>
     /// The placements that still need a move: not already at their rect (so a focus change only moves what
     /// changed), and not for a hung window (moving one would block us until it answers).
     /// </summary>

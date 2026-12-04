@@ -40,6 +40,43 @@ notification and exits.
 another desktop, snapping (Win+←/→) or dragging a window out takes it out of its stack; a stack of one is a plain
 column again. Stacks survive minimize / restore, Win+D, docking and a crash restart.
 
+## Layouts (temporary)
+
+A layout arranges windows of one monitor's strip in a grid for a while, then **back to the strip** puts the strip
+back exactly as it was (order, widths, stacks and scroll are never changed by a layout).
+
+| Keys | Layout | Cells (left→right, top→bottom) |
+|---|---|---|
+| Ctrl+Alt+Shift+2 | 2 across | ½ \| ½ |
+| Ctrl+Alt+Shift+3 | 3 in a row | ⅓ \| ⅓ \| ⅓ |
+| Ctrl+Alt+Shift+[ | Stack left (2+1) | left half in two rows \| right half full height |
+| Ctrl+Alt+Shift+] | Stack right (1+2) | left half full height \| right half in two rows |
+| Ctrl+Alt+Shift+4 | 4 grid | 2 × 2 |
+| Ctrl+Alt+Shift+5 | 5 grid | 3 on top, 2 below |
+| Ctrl+Alt+Shift+6 | 6 grid | 3 × 2 |
+| Ctrl+Alt+Shift+Backspace | Back to the strip | |
+
+`[` and `]` are the keys right of P on a US keyboard (by position, whatever your layout prints on them).
+
+- **Which monitor:** the focused window's strip if RibbonWin manages it, otherwise the strip under the mouse pointer.
+  The tray **Layouts** menu acts on the monitor the pointer was on when you opened the menu.
+- **Which windows:** the focused window takes cell 1, then the most recently used windows of that strip, one per
+  cell. Minimized, maximized and hung windows are skipped. With fewer windows than cells it uses the shape that fits:
+  1 → full screen, 2 → 2 across, 3 → stack left, 4 → 4 grid, 5 → 5 grid. A stacked window can be taken on its own;
+  its stack is intact after back to the strip.
+- **The other windows** of that strip wait out of view in one spot (past a monitor edge shared with another
+  monitor, or a 12 px sliver at the left edge).
+- **While a layout is on:** Ctrl+Alt+↑/↓ move between cells. Closing or minimizing a cell window leaves its cell
+  empty, and focus goes to another cell window. Snapping (Win+←/→) or dragging a cell window takes it out of its
+  cell and leaves it where you put it. Maximize and Ctrl+Alt+N work as usual. Applying another layout replaces it.
+- **It ends (back to the strip) when:** you press Ctrl+Alt+Shift+Backspace or pick "Back to the strip"; you click
+  or Alt+Tab to a waiting window (the strip scrolls to it); a new window opens on that monitor; a strip shortcut
+  (Ctrl+Alt+←/→, Ctrl+Alt+Shift+←/→, Ctrl+Alt+R, Ctrl+Alt+S, Ctrl+Alt+Shift+S) or a three-finger slide / Alt+wheel
+  acts on that strip (it switches back first, then acts); or you switch desktops, a monitor is added or removed,
+  or you pause or quit. Layouts are not kept across a restart.
+
+Each monitor can have its own layout at the same time.
+
 If another app already owns a shortcut, RibbonWin shows a tray notification naming the conflict and
 keeps running.
 
@@ -87,16 +124,18 @@ Files live in `%APPDATA%\RibbonWin`:
 | `hotkeys` | see above | Map of action to key combo, e.g. `"focusLeft": "Ctrl+Alt+Left"` |
 | `ignore` | shell, Task Manager, RibbonWin, ... | Process names and/or window class names that are never managed |
 
-Hotkey actions: `focusLeft`, `focusRight`, `moveLeft`, `moveRight`, `cycleWidth`, `sendToNextMonitor`,
-`togglePause`. A combo needs at least one modifier (Ctrl, Alt, Shift, Win) and one key (A-Z, 0-9, F1-F24,
-or the arrow keys). Hotkeys you leave out keep their defaults.
+Hotkey actions: `focusLeft`, `focusRight`, `focusUp`, `focusDown`, `moveLeft`, `moveRight`, `cycleWidth`,
+`stackLeft`, `unstack`, `sendToNextMonitor`, `togglePause`, `layoutTwo`, `layoutThree`, `layoutStackLeft`,
+`layoutStackRight`, `layoutFour`, `layoutFive`, `layoutSix`, `layoutBack`. A combo needs at least one modifier
+(Ctrl, Alt, Shift, Win) and one key (A-Z, 0-9, F1-F24, the arrow keys, `[`, `]` or `Backspace`). Hotkeys you leave out keep their defaults.
 
 Use "Reload settings" in the tray menu after editing. Invalid settings keep the previous ones and show
 a tray notification with the error.
 
 ## Tray menu
 
-Pause / Resume, Reload settings, Open settings file, Start with Windows (checkbox; adds or removes a
+Layouts (the 7 layouts and Back to the strip, each with a small picture and its shortcut), Pause / Resume,
+Reload settings, Open settings file, Start with Windows (checkbox; adds or removes a
 Startup-folder shortcut), Quit.
 
 ## Diagnostics

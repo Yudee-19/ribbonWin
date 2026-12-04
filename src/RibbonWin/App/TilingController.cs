@@ -140,6 +140,7 @@ internal sealed partial class TilingController : IDisposable
         _pinned.Clear();
         _pendingLayout.Clear();
         _slide = null;
+        ClearLayouts();
         _workspace = new Workspace();
         _lastSaved = null;
         try
@@ -162,8 +163,10 @@ internal sealed partial class TilingController : IDisposable
             if (Paused) Resume(); else Pause();
             return;
         }
-        if (Paused || HotkeyTarget() is not { } target || target.Strip.Focused is not { } focused) return;
+        if (Paused || OnLayoutHotkey(action)) return;
+        if (HotkeyTarget() is not { } target || target.Strip.Focused is not { } focused) return;
         var (key, strip) = target;
+        if (OnLayoutStripHotkey(action, key, strip)) return;
 
         switch (action)
         {
@@ -194,8 +197,6 @@ internal sealed partial class TilingController : IDisposable
                 RequestLayout(key);
                 RequestLayout(nextKey);
                 break;
-            default:
-                break; // the layout presets (layoutTwo..layoutBack) are not wired yet
         }
     }
 
@@ -285,7 +286,9 @@ internal sealed partial class TilingController : IDisposable
         // Fresh, not the cache: mid-switch the cache is stale and the pinned rule would reject the window.
         var facts = _query.Facts(hwnd, CurrentDesktopNow());
         if (!Eligibility.IsManageable(facts, _ignore, _query.SelfElevated)) return;
+        bool fresh = _workspace.SlotOf(hwnd) is null; // not coming back from minimized
         AddWindow(hwnd, facts, afterFocused, null, null, Monitors.All());
+        if (fresh) OnAdoptedIntoLayout(hwnd);
     }
 
     /// <summary>
@@ -433,6 +436,7 @@ internal sealed partial class TilingController : IDisposable
             _snap.Forget(hwnd);
             _drags.OnMoveSizeEnd(hwnd);
             _pinned.Remove(hwnd);
+            ForgetRecency(hwnd);
         }
 
         if (_workspace.Find(hwnd) is not { } found) return;
@@ -443,6 +447,7 @@ internal sealed partial class TilingController : IDisposable
         if (minimized) _workspace.Minimize(hwnd);
         else _workspace.Remove(hwnd);
         RequestLayout(found.Key);
+        if (OnLayoutWindowGone(hwnd, found.Key, wasFocused)) return;
         if (wasFocused && found.Key.Desktop == _currentDesktop && found.Strip.Focused is { } next
             && ShouldHandFocusTo(next.Hwnd, hwnd, found.Key))
             _mover.Activate(next.Hwnd);
@@ -477,6 +482,7 @@ internal sealed partial class TilingController : IDisposable
         }
 
         if (FollowToItsDesktop(hwnd, _currentDesktop) == Follow.Moved) found = _workspace.Find(hwnd)!;
+        if (!OnLayoutForeground(hwnd, found.Key)) return;
         _snap.Rearm(hwnd);
         found.Strip.Focus(hwnd);
         RequestLayout(found.Key);
@@ -503,6 +509,13 @@ internal sealed partial class TilingController : IDisposable
             _workspace.MoveToStrip(hwnd, target);
             RequestLayout(found.Key);
             RequestLayout(target);
+            return;
+        }
+        // With a layout on, the strip isn't changed: a dragged window only leaves its cell (or stays parked).
+        if (HasLayout(found.Key))
+        {
+            ReleaseFromLayout(hwnd, found.Key, "dragged");
+            RequestLayout(found.Key);
             return;
         }
 
@@ -546,6 +559,12 @@ internal sealed partial class TilingController : IDisposable
             _workspace.MoveToStrip(hwnd, target);
             RequestLayout(found.Key);
             RequestLayout(target);
+            return;
+        }
+        // With a layout on, the strip isn't changed: a snapped cell window only leaves its cell.
+        if (HasLayout(found.Key))
+        {
+            if (!ReleaseFromLayout(hwnd, found.Key, "snapped")) RequestLayout(found.Key);
             return;
         }
 
@@ -603,7 +622,8 @@ internal sealed partial class TilingController : IDisposable
             if (IsSliding(key)) continue; // EndSlide / CancelSlide requests this strip's layout again
 
             var edges = StripEdges.For(monitor.Bounds, allBounds, _settings.Gap);
-            ApplyLayout(strip, Layout.Compute(strip, monitor.WorkArea, _layout, edges));
+            if (_layouts.TryGetValue(key, out var layout)) ApplyActiveLayout(strip, layout, monitor.WorkArea, edges);
+            else ApplyLayout(strip, Layout.Compute(strip, monitor.WorkArea, _layout, edges));
         }
         UpdateSlidableAreas(monitors);
 

@@ -25,6 +25,9 @@ internal sealed class TrayApp : ApplicationContext
     private readonly nint _iconHandle;
     private readonly ToolStripMenuItem _pauseItem;
     private readonly ToolStripMenuItem _startupItem;
+    /// <summary>The Layouts submenu items with their settings hotkey names, for the shortcut text.</summary>
+    private readonly List<(ToolStripMenuItem Item, string Hotkey)> _layoutItems = [];
+    private readonly List<Image> _menuImages = [];
     private Settings _settings;
     private bool _disposed;
     /// <summary>The Windows-swipes reminder was shown this run (at startup or on the first skipped swipe).</summary>
@@ -47,6 +50,8 @@ internal sealed class TrayApp : ApplicationContext
         _pauseItem = new ToolStripMenuItem("Pause", null, (_, _) => TogglePause());
         _startupItem = new ToolStripMenuItem("Start with Windows", null, (_, _) => ToggleStartWithWindows());
         var menu = new ContextMenuStrip();
+        menu.Items.Add(CreateLayoutsMenu());
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(_pauseItem);
         menu.Items.Add("Reload settings", null, (_, _) => ReloadSettings());
         menu.Items.Add("Open settings file", null, (_, _) => OpenSettingsFile());
@@ -55,6 +60,8 @@ internal sealed class TrayApp : ApplicationContext
         menu.Items.Add("Quit", null, (_, _) => Quit());
         menu.Opening += (_, _) =>
         {
+            _controller.TrayPointer = Cursor.Position; // layout items act on the monitor under it
+            UpdateLayoutShortcuts();
             _pauseItem.Text = _controller.Paused ? "Resume" : "Pause";
             _startupItem.Checked = StartupShortcut.IsEnabled();
         };
@@ -124,9 +131,53 @@ internal sealed class TrayApp : ApplicationContext
             _icon.ContextMenuStrip?.Dispose();
             _icon.Icon?.Dispose();
             _icon.Dispose();
+            foreach (var image in _menuImages) image.Dispose();
             Native.DestroyIcon(_iconHandle);
         }
         base.Dispose(disposing);
+    }
+
+    /// <summary>The Layouts submenu: the 7 shapes and "Back to the strip", each with its picture and shortcut.</summary>
+    private ToolStripMenuItem CreateLayoutsMenu()
+    {
+        var layouts = new ToolStripMenuItem("Layouts");
+        (string Text, LayoutShape Shape, string Hotkey)[] shapes =
+        [
+            ("2 across", LayoutShape.Two, "layoutTwo"),
+            ("3 in a row", LayoutShape.Three, "layoutThree"),
+            ("Stack left (2+1)", LayoutShape.StackLeft, "layoutStackLeft"),
+            ("Stack right (1+2)", LayoutShape.StackRight, "layoutStackRight"),
+            ("4 grid", LayoutShape.Four, "layoutFour"),
+            ("5 grid", LayoutShape.Five, "layoutFive"),
+            ("6 grid", LayoutShape.Six, "layoutSix"),
+        ];
+        foreach (var (text, shape, hotkey) in shapes)
+            AddLayoutItem(layouts, text, LayoutIcons.For(shape), hotkey, () => _controller.ApplyPreset(shape, fromTray: true));
+        layouts.DropDownItems.Add(new ToolStripSeparator());
+        AddLayoutItem(layouts, "Back to the strip", LayoutIcons.Strip(), "layoutBack", () =>
+        {
+            if (_controller.TrayPointer is { } p) _controller.BackToStrip(_controller.StripAt(p));
+        });
+        UpdateLayoutShortcuts();
+        return layouts;
+    }
+
+    private void AddLayoutItem(ToolStripMenuItem parent, string text, Image image, string hotkey, Action onClick)
+    {
+        _menuImages.Add(image);
+        var item = new ToolStripMenuItem(text, image, (_, _) => onClick()) { ShowShortcutKeys = true };
+        parent.DropDownItems.Add(item);
+        _layoutItems.Add((item, hotkey));
+    }
+
+    /// <summary>Shortcut text from the current settings (blank if the hotkey is not set).</summary>
+    private void UpdateLayoutShortcuts()
+    {
+        foreach (var (item, hotkey) in _layoutItems)
+        {
+            var text = _settings.Hotkeys.FirstOrDefault(h => string.Equals(h.Key, hotkey, StringComparison.OrdinalIgnoreCase)).Value;
+            item.ShortcutKeyDisplayString = text ?? "";
+        }
     }
 
     private IReadOnlyList<string> RegisterHotkeys(Settings settings)

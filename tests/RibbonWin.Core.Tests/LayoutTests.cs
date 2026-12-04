@@ -431,4 +431,23 @@ public class LayoutTests
         Assert.Equal(new WindowPlacement(4, new Rect(8, 1088, 948, 336), Parked: true), p.Single(x => x.Hwnd == 4));
         Assert.False(p.Single(x => x.Hwnd == 5).Parked);
     }
+
+    // ---- The parked spot of a temporary layout: where a column past the LEFT edge would go ----
+
+    [Fact]
+    public void ParkedSpot_FreeLeftEdge_IsTheLeftSliver()
+    {
+        var spot = Layout.ParkedSpot(Work, S, null, 948);
+        Assert.Equal(new WindowPlacement(7, new Rect(12 - 948, 8, 948, 1024)), spot with { Hwnd = 7 });
+    }
+
+    [Fact]
+    public void ParkedSpot_SharedLeftEdge_MatchesAColumnParkedPastTheLeftEdge()
+    {
+        var strip = Make((1, 1, false), (3, 1, true));
+        var column = Layout.Compute(strip, Work, S, LeftShared)[0];
+        var spot = Layout.ParkedSpot(Work, S, LeftShared, 1904);
+        Assert.True(spot.Parked);
+        Assert.Equal(column.Rect, spot.Rect);
+    }
 }

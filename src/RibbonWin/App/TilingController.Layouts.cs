@@ -1,0 +1,203 @@
+using System.Drawing;
+using RibbonWin.Core;
+using RibbonWin.Win32;
+
+namespace RibbonWin.App;
+
+/// <summary>
+/// Temporary layouts: a placement override per strip (<see cref="ActiveLayout"/>). The strip is never changed by a
+/// layout, so back to the strip is a normal layout pass. Recency (which windows a layout takes) is fed here too.
+/// </summary>
+internal sealed partial class TilingController
+{
+    private readonly Dictionary<StripKey, ActiveLayout> _layouts = [];
+    private Recency _recency = new();
+
+    /// <summary>The cursor position when the tray menu opened: tray items act on the strip under it.</summary>
+    public Point? TrayPointer { get; set; }
+
+    public bool HasLayout(StripKey key) => _layouts.ContainsKey(key);
+
+    /// <summary>The current-desktop strip key of the monitor at a screen point.</summary>
+    public StripKey StripAt(Point p) => new(_currentDesktop, Monitors.AtPoint(p.X, p.Y).DevicePath);
+
+    /// <summary>The layout hotkeys (layoutTwo..layoutSix, layoutBack); false for any other action.</summary>
+    private bool OnLayoutHotkey(HotkeyAction action)
+    {
+        LayoutShape? shape = action switch
+        {
+            HotkeyAction.LayoutTwo => LayoutShape.Two,
+            HotkeyAction.LayoutThree => LayoutShape.Three,
+            HotkeyAction.LayoutStackLeft => LayoutShape.StackLeft,
+            HotkeyAction.LayoutStackRight => LayoutShape.StackRight,
+            HotkeyAction.LayoutFour => LayoutShape.Four,
+            HotkeyAction.LayoutFive => LayoutShape.Five,
+            HotkeyAction.LayoutSix => LayoutShape.Six,
+            _ => null,
+        };
+        if (shape is { } s) ApplyPreset(s, fromTray: false);
+        else if (action == HotkeyAction.LayoutBack) BackToStrip();
+        else return false;
+        return true;
+    }
+
+    /// <summary>
+    /// Lays out the target strip as <paramref name="shape"/> (or the shape that fits fewer windows), replacing any
+    /// layout it has. Hotkeys target the focused window's strip if it is managed, else the strip under the pointer;
+    /// tray items the strip under <see cref="TrayPointer"/>.
+    /// </summary>
+    public void ApplyPreset(LayoutShape shape, bool fromTray)
+    {
+        if (Paused) return;
+        (StripKey Key, Strip Strip)? target = fromTray
+            ? TrayPointer is { } p && StripAt(p) is var k && _workspace.Strips.TryGetValue(k, out var s) ? (k, s) : null
+            : HotkeyTarget();
+        if (target is not { } t) return;
+        var (key, strip) = t;
+        if (key.Desktop != _currentDesktop
+            || Monitors.All().FirstOrDefault(m => m.DevicePath == key.Monitor) is not { } monitor) return;
+
+        bool Eligible(nint h) => h != 0 && strip.IndexOf(h) >= 0 && !_query.IsMinimized(h) && !_query.IsMaximized(h)
+            && !_query.IsHung(h);
+        var order = strip.Columns.Select(c => c.Hwnd).ToList();
+        int eligible = order.Count(Eligible);
+        if (eligible == 0) return;
+
+        var foreground = _query.Foreground();
+        nint focused = strip.IndexOf(foreground) >= 0 ? foreground : strip.Focused?.Hwnd ?? 0;
+        var fit = Presets.FitFor(shape, eligible);
+        var picked = _recency.Pick(focused, order, Math.Max(0, strip.IndexOf(focused)), Eligible, Presets.Cells(fit));
+        if (_slide is { } slide && slide.Key == key) CancelSlide(slide);
+
+        _layouts[key] = new ActiveLayout(fit, picked, monitor.WorkArea);
+        Log.Info($"Layout {fit} on, {picked.Count} windows (asked {shape}, {(fromTray ? "tray" : "hotkey")}).");
+        strip.Focus(picked[0]);
+        RequestLayout(key);
+        if (foreground != picked[0]) _mover.Activate(picked[0]);
+    }
+
+    /// <summary>Ends the layout of <paramref name="key"/> (default: the hotkey target strip); the strip re-lays out normally.</summary>
+    public void BackToStrip(StripKey? key = null)
+    {
+        if (Paused) return;
+        if ((key ?? HotkeyTarget()?.Key) is not { } k || !HasLayout(k)) return;
+        if (_workspace.Strips.TryGetValue(k, out var strip)) strip.Focus(_query.Foreground()); // no-op if not in it
+        EndLayout(k, "back to the strip");
+    }
+
+    private void EndLayout(StripKey key, string reason)
+    {
+        if (!_layouts.Remove(key, out var layout)) return;
+        Log.Info($"Layout {layout.Shape} off ({reason}), {layout.CellWindows.Count(h => h != 0)} windows in cells.");
+        RequestLayout(key);
+    }
+
+    /// <summary>Desktop switch, display change: every layout ends.</summary>
+    private void DropAllLayouts(string reason)
+    {
+        foreach (var key in _layouts.Keys.ToList()) EndLayout(key, reason);
+    }
+
+    /// <summary>
+    /// Hotkeys on a strip with a layout: FocusUp/Down move between cells (true: handled). The strip shortcuts end the
+    /// layout first and then act as usual (false).
+    /// </summary>
+    private bool OnLayoutStripHotkey(HotkeyAction action, StripKey key, Strip strip)
+    {
+        if (!_layouts.TryGetValue(key, out var layout)) return false;
+        switch (action)
+        {
+            case HotkeyAction.FocusUp:
+            case HotkeyAction.FocusDown:
+                var next = layout.UpDown(_query.Foreground(), action == HotkeyAction.FocusUp ? -1 : 1);
+                if (next != 0) FocusAndActivate(key, strip, next);
+                return true;
+            case HotkeyAction.FocusLeft:
+            case HotkeyAction.FocusRight:
+            case HotkeyAction.MoveLeft:
+            case HotkeyAction.MoveRight:
+            case HotkeyAction.CycleWidth:
+            case HotkeyAction.StackLeft:
+            case HotkeyAction.Unstack:
+                EndLayout(key, $"strip shortcut {action}");
+                return false;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// A managed window got the foreground. Feeds recency. A parked window of a strip with a layout ends the layout,
+    /// except as Windows' fallback right after a cell window went away: then focus goes to the most recent cell
+    /// window instead (false: the caller does nothing more).
+    /// </summary>
+    private bool OnLayoutForeground(nint hwnd, StripKey key)
+    {
+        if (!_layouts.TryGetValue(key, out var layout) || !layout.IsParked(hwnd))
+        {
+            _recency.Touch(hwnd);
+            return true;
+        }
+        if (!layout.InGrace(Environment.TickCount64))
+        {
+            _recency.Touch(hwnd);
+            EndLayout(key, "a parked window was activated");
+            return true;
+        }
+        if (MostRecentCellWindow(key, layout) is { } cell) _mover.Activate(cell);
+        return false;
+    }
+
+    /// <summary>
+    /// A window of a strip with a layout closed, minimized or hid (already out of the strip). A cell window leaves its
+    /// cell empty. If it had the focus, the most recent cell window gets it, never a parked one (true: handled).
+    /// </summary>
+    private bool OnLayoutWindowGone(nint hwnd, StripKey key, bool wasFocused)
+    {
+        if (!_layouts.TryGetValue(key, out var layout)) return false;
+        layout.Vacate(hwnd, Environment.TickCount64);
+        if (wasFocused && key.Desktop == _currentDesktop && MostRecentCellWindow(key, layout) is { } cell
+            && ShouldHandFocusTo(cell, hwnd, key))
+            _mover.Activate(cell);
+        return true;
+    }
+
+    /// <summary>A cell window the user snapped or dragged leaves its cell; it stays where the user put it. True if it was in a cell.</summary>
+    private bool ReleaseFromLayout(nint hwnd, StripKey key, string why)
+    {
+        if (!_layouts.TryGetValue(key, out var layout) || !layout.Release(hwnd)) return false;
+        Log.Info($"0x{hwnd:X} was {why}: it left its layout cell.");
+        return true;
+    }
+
+    /// <summary>A newly adopted window must be visible: it ends its strip's layout.</summary>
+    private void OnAdoptedIntoLayout(nint hwnd)
+    {
+        if (_workspace.Find(hwnd) is { } found && HasLayout(found.Key)) EndLayout(found.Key, "a new window opened");
+    }
+
+    private nint? MostRecentCellWindow(StripKey key, ActiveLayout layout)
+    {
+        if (!_workspace.Strips.TryGetValue(key, out var strip)) return null;
+        var cells = layout.CellWindows.Where(h => h != 0 && strip.IndexOf(h) >= 0).ToList();
+        var pick = _recency.Pick(0, cells, 0, h => cells.Contains(h) && !_query.IsMinimized(h), 1);
+        return pick.Count > 0 ? pick[0] : null;
+    }
+
+    /// <summary>The layout pass for a strip with a layout: cells, and one shared parked spot for its other windows.</summary>
+    private void ApplyActiveLayout(Strip strip, ActiveLayout layout, Rect workArea, StripEdges edges)
+    {
+        int width = WidthSteps.ColumnPixelWidth(_settings.DefaultWidth, workArea.Width, _settings.Gap);
+        var spot = Layout.ParkedSpot(workArea, _layout, edges, width);
+        ApplyLayout(strip, layout.Placements(strip.Columns.Select(c => c.Hwnd), _settings.Gap, spot.Rect, spot.Parked));
+    }
+
+    private void ForgetRecency(nint hwnd) => _recency.Forget(hwnd);
+
+    /// <summary>Pause / RestoreAll: layout state is dropped (the strips are gone too).</summary>
+    private void ClearLayouts()
+    {
+        _layouts.Clear();
+        _recency = new Recency();
+    }
+}

@@ -1,0 +1,79 @@
+namespace RibbonWin.Core;
+
+/// <summary>
+/// A temporary layout on one strip: a placement override. The strip itself (order, widths, stacks, scroll) is never
+/// changed; its windows in <see cref="CellWindows"/> sit in their cells, the others share one parked spot.
+/// </summary>
+/// <param name="CellWindows">The windows by cell (see <see cref="Presets.CellRects"/>); padded with 0 (an empty cell).</param>
+/// <param name="WorkArea">The work area the cells fill.</param>
+public sealed class ActiveLayout(LayoutShape Shape, IReadOnlyList<nint> CellWindows, Rect WorkArea)
+{
+    /// <summary>How long after a cell window closed or minimized an activation of a parked window is Windows' fallback.</summary>
+    public const long GraceMs = 500;
+
+    private readonly nint[] _cells = [.. CellWindows.Take(Presets.Cells(Shape)),
+        .. Enumerable.Repeat((nint)0, Math.Max(0, Presets.Cells(Shape) - CellWindows.Count))];
+    /// <summary>Windows the user snapped or dragged out of their cell: left where the user put them.</summary>
+    private readonly HashSet<nint> _released = [];
+    private long? _vacatedAt;
+
+    public LayoutShape Shape { get; } = Shape;
+    public IReadOnlyList<nint> CellWindows => _cells;
+    public Rect WorkArea { get; } = WorkArea;
+
+    /// <summary>The cell of <paramref name="hwnd"/>, or -1.</summary>
+    public int CellOf(nint hwnd) => hwnd == 0 ? -1 : Array.IndexOf(_cells, hwnd);
+
+    /// <summary>True for a window of the strip that is parked: neither in a cell nor released by the user.</summary>
+    public bool IsParked(nint hwnd) => hwnd != 0 && CellOf(hwnd) < 0 && !_released.Contains(hwnd);
+
+    /// <summary>A cell window closed, minimized or was destroyed: its cell is empty and the grace period starts.</summary>
+    public bool Vacate(nint hwnd, long now)
+    {
+        int cell = CellOf(hwnd);
+        if (cell < 0) return false;
+        _cells[cell] = 0;
+        _vacatedAt = now;
+        return true;
+    }
+
+    /// <summary>A cell window was snapped or dragged: its cell is empty and the window is left alone (not parked).</summary>
+    public bool Release(nint hwnd)
+    {
+        int cell = CellOf(hwnd);
+        if (cell < 0) return false;
+        _cells[cell] = 0;
+        _released.Add(hwnd);
+        return true;
+    }
+
+    /// <summary>Within <see cref="GraceMs"/> of the last <see cref="Vacate"/>.</summary>
+    public bool InGrace(long now) => _vacatedAt is { } at && now - at <= GraceMs;
+
+    /// <summary>The window in the cell above (<paramref name="dir"/> &lt; 0) or below, or 0 (none, or empty).</summary>
+    public nint UpDown(nint hwnd, int dir)
+    {
+        int cell = CellOf(hwnd);
+        if (cell < 0) return 0;
+        int next = Presets.UpDownNeighbors(Shape, cell)[dir < 0 ? 0 : 1];
+        return next < 0 ? 0 : _cells[next];
+    }
+
+    /// <summary>
+    /// Where the strip's windows go: cell windows into their cells, released windows nowhere (not moved), every other
+    /// window to <paramref name="parkedSpot"/>. A cell window no longer in <paramref name="stripWindows"/> is skipped.
+    /// </summary>
+    /// <param name="parked">Whether the spot is out of view past a shared edge (<see cref="WindowPlacement.Parked"/>).</param>
+    public IReadOnlyList<WindowPlacement> Placements(IEnumerable<nint> stripWindows, int gap, Rect parkedSpot, bool parked)
+    {
+        var rects = Presets.CellRects(Shape, WorkArea, gap);
+        var result = new List<WindowPlacement>();
+        foreach (var hwnd in stripWindows)
+        {
+            int cell = CellOf(hwnd);
+            if (cell >= 0) result.Add(new WindowPlacement(hwnd, rects[cell]));
+            else if (!_released.Contains(hwnd)) result.Add(new WindowPlacement(hwnd, parkedSpot, parked));
+        }
+        return result;
+    }
+}

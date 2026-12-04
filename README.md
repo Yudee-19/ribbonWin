@@ -8,6 +8,8 @@ back to where they were. If RibbonWin hits an unhandled error, it restores them 
 kill, the next start re-tiles them from `state.json` and the next Quit or Pause puts them back where they
 originally were.
 
+**New here?** [docs/GUIDE.md](docs/GUIDE.md) walks through every feature with commands and what you should see.
+
 ## Requirements
 
 - Windows 11

@@ -42,8 +42,8 @@ hand, match widths, floating windows, dragging a window into a layout cell. Layo
   width. Ctrl+Alt+N sends only the focused window to the next monitor, as its own column.
 - **Closing, minimizing, desktop moves.** Closing, minimizing, sending away or pinning one window removes it from the
   stack; the rest re-split the height, and a stack of one becomes a normal column.
-  - Minimize-restore follows the existing slot rule: the window returns to its stack if that stack still exists
-    (bottom of it), otherwise to its old column position.
+  - Minimize-restore follows the existing slot rule: the window returns to its old position in its stack if that stack still exists
+    otherwise to its old column position.
   - Win+D, then restore, gives back the same stacks.
 - **Maximize** of a stacked window is the usual temporary full screen. It keeps its place in the stack.
 - **Drag.** Dragging a stacked window by hand and dropping it on the same monitor takes it out of the stack and

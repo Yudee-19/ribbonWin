@@ -72,8 +72,11 @@ public class GestureRecognizerTests
         var r = new GestureRecognizer();
         var ev = FeedAll(r, Path(3, 0, 5, 0.4, 0.5, 0.5, 0.5));
         ev.AddRange(r.Feed(new TouchFrame(60, 2, 0.9, 0.5)));
-        Assert.IsType<SlideEnded>(ev[^1]);
+        var ended = Assert.IsType<SlideEnded>(ev[^1]);
         Assert.Single(ev.OfType<SlideEnded>());
+        // 0.4 -> 0.5 over 50 ms; the 2-contact frame (X 0.9) must not be used.
+        Assert.InRange(ended.VelocityX, 1.95, 2.05);
+        Assert.Equal(0.1, ev.OfType<SlideMoved>().Sum(m => m.DeltaX), 9);
         // Remaining two fingers keep moving: nothing more.
         Assert.Empty(r.Feed(new TouchFrame(70, 2, 0.95, 0.5)));
     }
@@ -124,5 +127,23 @@ public class GestureRecognizerTests
         Assert.IsType<SlideStarted>(second[0]);
         Assert.Equal(-0.1, second.OfType<SlideMoved>().Sum(m => m.DeltaX), 9);
         Assert.IsType<SlideEnded>(second[^1]);
+    }
+
+    [Fact]
+    public void PauseBeforeLift_VelocityZero()
+    {
+        var r = new GestureRecognizer();
+        var ev = FeedAll(r, Path(3, 0, 10, 0.5, 0.5, 0.6, 0.5));
+        ev.AddRange(r.Feed(new TouchFrame(300, 2, 0.6, 0.5)));
+        Assert.Equal(0.0, Assert.IsType<SlideEnded>(ev[^1]).VelocityX);
+    }
+
+    [Fact]
+    public void LeftwardSlide_NegativeVelocity()
+    {
+        var r = new GestureRecognizer();
+        var ev = FeedAll(r, Path(3, 0, 10, 0.6, 0.5, 0.5, 0.5));
+        ev.AddRange(r.Feed(new TouchFrame(110, 0, 0, 0)));
+        Assert.InRange(Assert.IsType<SlideEnded>(ev[^1]).VelocityX, -1.05, -0.95);
     }
 }

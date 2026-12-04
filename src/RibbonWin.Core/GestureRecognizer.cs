@@ -30,12 +30,12 @@ public sealed class GestureRecognizer
     {
         var events = new List<GestureEvent>();
 
-        if (f.Contacts == 0) { EndActive(events); return events; }
+        if (f.Contacts == 0) { EndActive(events, f.TimeMs); return events; }
 
         if (f.Contacts > Fingers)
         {
             // 4+ fingers: end any active gesture, then stay silent until all fingers lift.
-            EndActive(events);
+            EndActive(events, f.TimeMs);
             _phase = Phase.Blocked;
             return events;
         }
@@ -43,7 +43,7 @@ public sealed class GestureRecognizer
         if (f.Contacts < Fingers)
         {
             if (_phase == Phase.Blocked) return events;
-            EndActive(events);
+            EndActive(events, f.TimeMs);
             _phase = Phase.Idle;
             return events;
         }
@@ -93,9 +93,9 @@ public sealed class GestureRecognizer
         return events;
     }
 
-    private void EndActive(List<GestureEvent> events)
+    private void EndActive(List<GestureEvent> events, double tEnd)
     {
-        if (_phase == Phase.Sliding) events.Add(new SlideEnded(Velocity()));
+        if (_phase == Phase.Sliding) events.Add(new SlideEnded(Velocity(tEnd)));
         _samples.Clear();
         _phase = Phase.Idle;
     }
@@ -111,11 +111,16 @@ public sealed class GestureRecognizer
         if (keepFrom > 0) _samples.RemoveRange(0, keepFrom);
     }
 
-    private double Velocity()
+    // Velocity relative to the end frame's time: a pause before lifting means no flick.
+    private double Velocity(double tEnd)
     {
         if (_samples.Count < 2) return 0;
-        var first = _samples[0];
+        double cutoff = tEnd - VelocityWindowMs;
         var last = _samples[^1];
+        if (last.T < cutoff) return 0;
+        var first = _samples[0];
+        foreach (var s in _samples)
+            if (s.T <= cutoff) first = s;
         double elapsed = last.T - first.T;
         return elapsed <= 0 ? 0 : (last.X - first.X) / (elapsed / 1000.0);
     }

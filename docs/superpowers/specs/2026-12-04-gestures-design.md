@@ -19,8 +19,11 @@ windows, so building the gesture into RibbonWin fixes that.
 - **Three fingers up:** opens Task View (synthesized Win+Tab). If the last gesture was "down" and no window
   has been activated since, up instead restores the windows (Win+D again), matching Windows' default.
 - **Three fingers down:** shows the desktop (synthesized Win+D).
-- **Alt + two-finger sideways scroll** (and Alt + vertical wheel): slides the same strip, and settles 150 ms
-  after the last scroll event. Without Alt, scroll events pass through untouched.
+- **Alt + mouse wheel** (vertical or tilt): slides the same strip, and settles 150 ms after the last scroll
+  event. Without Alt, scroll events pass through untouched. *Amended after owner testing:* Alt + two-finger
+  touchpad scroll was meant to work too, but when a modern app (Chrome, VS Code, Explorer…) has focus Windows
+  delivers touchpad scrolling to it as a direct-manipulation pan, never as wheel events, so a low-level mouse
+  hook can't see it. Owner chose: touchpad users use three fingers; Alt+scroll is for mouse wheels.
 - **Settings** (`settings.json`): `gestures` (bool, default true) and `gestureSensitivity` (default 1.5,
   range 0.25–5: a full pad-width swipe moves the strip by that many monitor widths).
 - **Windows' own swipes still on:** at startup, if

@@ -161,10 +161,29 @@ internal static class Program
         };
         rate.Start();
 
+        // Passive wheel observer (never swallows): shows whether wheel / two-finger scroll events reach a low-level
+        // mouse hook at all, which is what Alt+scroll relies on.
+        int wheelEvents = 0;
+        Native.LowLevelMouseProc observe = (nCode, wParam, lParam) =>
+        {
+            if (nCode >= 0 && (wParam == Native.WM_MOUSEWHEEL || wParam == Native.WM_MOUSEHWHEEL) && wheelEvents++ < 60)
+            {
+                var info = System.Runtime.InteropServices.Marshal.PtrToStructure<Native.MSLLHOOKSTRUCT>(lParam);
+                bool alt = (Native.GetAsyncKeyState(Native.VK_MENU) & 0x8000) != 0;
+                Console.WriteLine($"{clock.Elapsed.TotalMilliseconds,9:F1} ms  wheel {(wParam == Native.WM_MOUSEHWHEEL ? "H" : "V")} delta={(short)(info.mouseData >> 16)} alt={alt} pt=({info.pt.X},{info.pt.Y}) injected={(info.flags & 1) != 0}");
+            }
+            return Native.CallNextHookEx(0, nCode, wParam, lParam);
+        };
+        nint wheelHook = Native.SetWindowsHookEx(Native.WH_MOUSE_LL, observe, Native.GetModuleHandle(null), 0);
+        Console.WriteLine(wheelHook != 0 ? "Wheel observer on: also try Alt + two-finger scroll." : "Wheel observer failed to install.");
+
         using var timer = new System.Windows.Forms.Timer { Interval = Seconds * 1000 };
         timer.Tick += (_, _) => Application.ExitThread();
         timer.Start();
         Application.Run();
+        if (wheelHook != 0) Native.UnhookWindowsHookEx(wheelHook);
+        GC.KeepAlive(observe);
+        Console.WriteLine($"Wheel events seen: {wheelEvents}");
         reader.Stop();
         Console.WriteLine("Done.");
     }

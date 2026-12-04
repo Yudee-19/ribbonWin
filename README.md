@@ -43,9 +43,13 @@ keeps running.
 | Three fingers left / right | Slide the strip under the mouse pointer with your fingers. On release it settles on the nearest column (a quick flick goes one column further), then focuses the column nearest the screen center |
 | Three fingers up | Task View (Win+Tab). Right after a three-finger down, up brings the windows back instead |
 | Three fingers down | Show the desktop (Win+D) |
-| Alt + two-finger sideways scroll, or Alt + mouse wheel | Slide the strip under the pointer; it settles 150 ms after the last scroll. Scrolling without Alt is never touched, nor is Alt+scroll over a monitor whose strip can't slide |
+| Alt + mouse wheel (up/down or tilt) | Slide the strip under the pointer; it settles 150 ms after the last scroll. Scrolling without Alt is never touched, nor is Alt+scroll over a monitor whose strip can't slide |
 
-Gestures need a Precision Touchpad; without one only Alt+scroll works. A strip whose windows all fit does
+Alt+scroll is for a **mouse wheel**. On the touchpad use three fingers: in modern apps (browsers, VS Code,
+File Explorer, Settings) Windows hands two-finger touchpad scrolling straight to the app as a touch pan, so
+Alt + two fingers only reaches RibbonWin while an older app (e.g. a terminal) has focus.
+
+Gestures need a Precision Touchpad; without one only Alt + mouse wheel works. A strip whose windows all fit does
 not slide. Pause (and `"gestures": false`) turns all of it off: no touchpad input is read and no mouse hook
 is installed.
 

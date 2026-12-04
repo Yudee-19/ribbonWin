@@ -4,3 +4,4 @@ obj/
 dist/
 *.user
 .vs/
+dist-debug/

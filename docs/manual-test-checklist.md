@@ -98,8 +98,9 @@ windows so the strip is wider than the screen.
 - [ ] Down → up keeps the arrangement: with 4–5 columns of mixed widths (one scrolled off-screen), three
       fingers down then up. Every window returns in the same order with the same widths, on the same
       monitor, and the strip is not reshuffled around the focused column.
-- [ ] Alt+scroll: hold Alt and scroll sideways with two fingers (and with the mouse wheel): the strip slides and
-      settles 150 ms after you stop. Releasing Alt does not open the app's menu bar.
+- [ ] Alt+scroll (needs a mouse): hold Alt and turn the mouse wheel: the strip slides and settles 150 ms after
+      you stop. Releasing Alt does not open the app's menu bar. (Alt + two-finger touchpad scroll only works
+      while an older app such as a terminal has focus; on the touchpad use three fingers.)
 - [ ] Plain scroll untouched: two-finger scroll without Alt scrolls pages and documents as usual, in every
       direction.
 - [ ] Alt+scroll where nothing can slide: with only 2 half-width windows (everything fits), or over a monitor

@@ -39,9 +39,15 @@ public sealed class SnapDetector(long quietMs, int thresholdPx)
         _batch.Clear();
     }
 
-    public bool IsUserChange(nint hwnd, Rect visible, long now)
+    public bool IsUserChange(nint hwnd, Rect visible, long now) => IsUserChange(hwnd, visible, now, out _);
+
+    /// <summary>As <see cref="IsUserChange(nint, Rect, long)"/>, also giving the baseline rect before this call
+    /// (<paramref name="visible"/> itself for an unknown window).</summary>
+    public bool IsUserChange(nint hwnd, Rect visible, long now, out Rect before)
     {
+        before = visible;
         if (!_baseline.TryGetValue(hwnd, out var b)) return false;
+        before = b.Rect;
         if (_parked.Contains(hwnd))
         {
             _baseline[hwnd] = (now, visible);

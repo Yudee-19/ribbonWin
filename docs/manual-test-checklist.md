@@ -161,6 +161,12 @@ Open 4 windows (A B C D, half width) on one monitor.
 - [ ] Dragging out of a stack: drag a stacked window by its title bar and drop it elsewhere on the same monitor:
       it leaves the stack and becomes a column at the drop position, with the width you dropped it at. Win+← /
       Win+→ on a stacked window also takes it out, then snaps as usual.
+- [ ] Resize a stacked window's border (right edge, bottom edge, a corner): it stays stacked; its stack's width
+      follows (snapped to the nearest width step) and the heights stay equal. Resizing a plain column by its left
+      edge changes its width without reordering it. Note: dragging by the title bar until Windows snaps the window
+      to a screen edge counts as a move (it leaves the stack), unless the snap happens to keep one edge in place.
+- [ ] Height-only change: Win+Shift+↑ on a stacked window (or an app that resizes its own height) keeps it in its
+      stack; it is put back in its slot once.
 - [ ] A window that refuses a short height (minimum size) in a stack is left at the size it takes; nothing loops.
 
 ## Known limits

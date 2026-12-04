@@ -192,4 +192,14 @@ public class SnapDetectorTests
         Assert.False(d.IsUserChange(1, R(600), 2000));
         Assert.True(d.IsUserChange(2, R(600), 2000));
     }
+
+    [Fact]
+    public void UserChange_ReportsTheRectBefore()
+    {
+        var d = Applied(1, 900, 1000);
+        Assert.True(d.IsUserChange(1, R(600), 1200, out var before));
+        Assert.Equal(R(900), before);
+        Assert.False(d.IsUserChange(1, R(600), 1300, out before));
+        Assert.Equal(R(600), before);
+    }
 }

@@ -70,6 +70,8 @@ public static class StateStore
         var result = new Dictionary<long, long>();
         foreach (var strip in saved.Where(s => s.Tiled).GroupBy(s => (s.Desktop, s.Monitor)))
         {
+            // Assumes every in-strip column has an entry (SaveState writes them all, Order = index): a stack top with
+            // no entry at all would let the window under it join the stack before it.
             var order = strip.OrderBy(s => s.Order).ToList();
             for (int i = 0; i < order.Count; i++)
             {

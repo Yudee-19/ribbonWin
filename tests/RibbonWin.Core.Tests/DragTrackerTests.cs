@@ -60,4 +60,24 @@ public class DragTrackerTests
         Assert.False(t.IsActive(2));
         Assert.False(t.OnMoveSizeEnd(1));
     }
+
+    [Fact]
+    public void End_ReturnsTheStartRect()
+    {
+        var t = new DragTracker();
+        t.OnMoveSizeStart(1, new Rect(1, 2, 3, 4));
+        Assert.True(t.OnMoveSizeEnd(1, out var start));
+        Assert.Equal(new Rect(1, 2, 3, 4), start);
+        Assert.False(t.OnMoveSizeEnd(1, out start));
+        Assert.Null(start);
+    }
+
+    [Fact]
+    public void StartWithoutRect_EndsWithNullStart()
+    {
+        var t = new DragTracker();
+        t.OnMoveSizeStart(1);
+        Assert.True(t.OnMoveSizeEnd(1, out var start));
+        Assert.Null(start);
+    }
 }

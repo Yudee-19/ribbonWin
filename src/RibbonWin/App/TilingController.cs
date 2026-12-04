@@ -408,7 +408,8 @@ internal sealed partial class TilingController : IDisposable
                 OnForeground(hwnd);
                 break;
             case EventHooks.MoveSizeStart:
-                _drags.OnMoveSizeStart(hwnd);
+                // The start rect tells a border resize from a move at MOVESIZEEND.
+                _drags.OnMoveSizeStart(hwnd, _workspace.Find(hwnd) is null ? null : _query.VisibleBounds(hwnd));
                 break;
             case EventHooks.MoveSizeEnd:
                 OnMoveSizeEnd(hwnd);
@@ -484,7 +485,8 @@ internal sealed partial class TilingController : IDisposable
     private void OnMoveSizeEnd(nint hwnd)
     {
         // Mid-slide the drop isn't read as a reorder; EndSlide re-lays out the strip.
-        if (!_drags.OnMoveSizeEnd(hwnd) || _workspace.Find(hwnd) is not { } found || IsSliding(found.Key)) return;
+        if (!_drags.OnMoveSizeEnd(hwnd, out var start) || _workspace.Find(hwnd) is not { } found || IsSliding(found.Key))
+            return;
         _snap.Rearm(hwnd);
 
         if (_query.IsMaximized(hwnd))
@@ -504,12 +506,14 @@ internal sealed partial class TilingController : IDisposable
             return;
         }
 
-        // DropIndex, MoveTo and Width act on whole groups: a stacked window leaves its stack first.
-        LeaveStack(found.Strip, hwnd, "dragged");
         var visible = _query.VisibleBounds(hwnd);
         var work = monitor.WorkArea;
+        // A border resize keeps the window's place and stack; Width sets its whole group's (the next layout re-splits
+        // the heights). A move leaves its stack first, since DropIndex, MoveTo and Width act on whole groups.
+        bool resized = start is { } before && DragClassifier.Classify(before, visible) == DragKind.Resize;
+        if (!resized) LeaveStack(found.Strip, hwnd, "dragged");
         found.Column.Width = WidthSteps.Nearest(visible.Width, work.Width, _settings.Gap, _settings.WidthSteps);
-        found.Strip.MoveTo(hwnd, Layout.DropIndex(found.Strip, work, _layout, visible.X + visible.Width / 2));
+        if (!resized) found.Strip.MoveTo(hwnd, Layout.DropIndex(found.Strip, work, _layout, visible.X + visible.Width / 2));
         RequestLayout(found.Key);
     }
 
@@ -533,7 +537,7 @@ internal sealed partial class TilingController : IDisposable
         // during a gesture slide of this strip.
         if (maximized || _drags.IsActive(hwnd) || _display?.Settling == true || IsSliding(found.Key)) return;
         var visible = _query.VisibleBounds(hwnd);
-        if (!_snap.IsUserChange(hwnd, visible, Environment.TickCount64)) return;
+        if (!_snap.IsUserChange(hwnd, visible, Environment.TickCount64, out var before)) return;
 
         var monitor = Monitors.ForWindow(hwnd);
         if (monitor.DevicePath != found.Key.Monitor) // sent to another monitor: it joins that monitor's strip
@@ -545,10 +549,13 @@ internal sealed partial class TilingController : IDisposable
             return;
         }
 
-        // A snapped stacked window leaves its stack first; Width below then sets only its own column.
-        bool unstacked = LeaveStack(found.Strip, hwnd, "snapped");
         var width = WidthSteps.Nearest(visible.Width, monitor.WorkArea.Width, _settings.Gap, _settings.WidthSteps);
-        if (Math.Abs(width - found.Column.Width) < 1e-6)
+        bool sameStep = Math.Abs(width - found.Column.Width) < 1e-6;
+        // A stacked window moved sideways or to another width step (Win+Left/Right) leaves its stack first, so Width
+        // below sets only its own column. A height-only change (an app resizing itself, Win+Shift+Up) keeps it stacked.
+        bool unstacked = (!sameStep || Math.Abs(visible.X - before.X) > SnapThresholdPx)
+            && LeaveStack(found.Strip, hwnd, "snapped");
+        if (sameStep)
         {
             // Same step (a snap to the other half overlaps the neighbors): re-lay out once, so an app that moves
             // itself back after our move can't loop. Leaving a stack is a one-time change, so it always re-lays out.

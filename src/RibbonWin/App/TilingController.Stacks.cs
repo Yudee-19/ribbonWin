@@ -36,9 +36,10 @@ internal sealed partial class TilingController
     }
 
     /// <summary>
-    /// Takes a window the user dragged or snapped out of its stack, so the drop and snap rules (which act on whole
-    /// groups) then apply to it alone. It becomes its own column right of the stack. False if it wasn't stacked.
+    /// Takes a window the user moved by hand or snapped out of its stack, so the drop and snap rules (which act on
+    /// whole groups) then apply to it alone. It becomes its own column right of the stack. False if it wasn't stacked.
     /// </summary>
+    /// <param name="why">For the log line: how the window left its stack ("dragged", "snapped").</param>
     private bool LeaveStack(Strip strip, nint hwnd, string why)
     {
         if (!strip.Unstack(hwnd)) return false;

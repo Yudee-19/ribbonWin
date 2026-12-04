@@ -8,8 +8,12 @@ internal sealed class HotkeyWindow : NativeWindow, IDisposable
 {
     private static readonly nint HWND_MESSAGE = -3;
     private readonly List<int> _registered = [];
+    private readonly HashSet<HotkeyAction> _actions = [];
 
     public event Action<HotkeyAction>? Pressed;
+
+    /// <summary>The actions whose hotkey is registered now (from the last <see cref="Register"/>).</summary>
+    public IReadOnlySet<HotkeyAction> Registered => _actions;
 
     public HotkeyWindow() => CreateHandle(new CreateParams { Parent = HWND_MESSAGE });
 
@@ -22,7 +26,10 @@ internal sealed class HotkeyWindow : NativeWindow, IDisposable
         {
             int id = 1 + (int)action;
             if (RegisterHotKey(Handle, id, (uint)hotkey.Modifiers | MOD_NOREPEAT, hotkey.VirtualKey))
+            {
                 _registered.Add(id);
+                _actions.Add(action);
+            }
             else
                 conflicts.Add($"{Describe(hotkey)} ({action}) could not be registered; another app is probably using it.");
         }
@@ -33,6 +40,7 @@ internal sealed class HotkeyWindow : NativeWindow, IDisposable
     {
         foreach (var id in _registered) UnregisterHotKey(Handle, id);
         _registered.Clear();
+        _actions.Clear();
     }
 
     public void Dispose()

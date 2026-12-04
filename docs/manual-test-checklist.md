@@ -177,38 +177,46 @@ layout start / end logs one line with the shape, the window count and the reason
       (a 12 px sliver at the left edge on one monitor, nothing visible at a shared edge). Each new layout replaces
       the previous one.
 - [ ] Fewer windows than cells: with 3 windows, Ctrl+Alt+Shift+6 gives stack left; with 1 window, full screen.
-      Minimize all but 2, Ctrl+Alt+Shift+4: 2 across. Maximized and minimized windows are never taken.
+      Minimize all but 2, Ctrl+Alt+Shift+4: 2 across. Maximized and minimized windows are never taken. With a
+      maximized window in the strip, Ctrl+Alt+Shift+2: both cell windows are in front of it.
 - [ ] Back to the strip: note the strip (order, widths, a stack, scroll), apply the 4 grid, Ctrl+Alt+Shift+Backspace:
       the strip is exactly as noted, the stack intact, the focused window still focused and in view.
 - [ ] Clicking a waiting window: in a 2-across layout, click the sliver (or Alt+Tab to a waiting window): the layout
       ends and the strip scrolls to that window.
 - [ ] Closing a cell window keeps the layout: in a 4 grid, close the focused cell window: its cell stays empty, the
       other three don't move, no waiting window appears, and focus goes to the most recently used cell window.
-      Minimize a cell window: same. Restore it: the layout ends and the strip shows it.
+      Minimize a cell window: same. Restore it (from the taskbar, or by an app that restores itself without taking
+      focus): the layout ends and the strip shows it, never parked.
 - [ ] A new app ends the layout: in a 3-in-a-row layout, open Notepad: the layout ends and Notepad is visible next
       to the focused column.
 - [ ] Gestures and strip shortcuts end it first: in a layout, Ctrl+Alt+→ goes back to the strip, then focuses the
       next column. Same for Ctrl+Alt+Shift+←/→, Ctrl+Alt+R, Ctrl+Alt+S, Ctrl+Alt+Shift+S, a three-finger slide and
-      Alt+wheel (the strip comes back, then slides).
+      Alt+wheel (the strip comes back, then slides). On a strip whose columns all fit, neither a slide nor Alt+wheel
+      ends the layout.
 - [ ] ↑/↓ between cells: in stack left, Ctrl+Alt+↓ from cell 1 goes to cell 2, ↑ comes back; ↑/↓ in the right
       (full-height) cell does nothing. In a 4 / 6 grid ↑/↓ move within a column of cells. Into an empty cell: nothing.
 - [ ] Snap and drag: Win+← on a cell window: it snaps and leaves its cell (the cell stays empty, the layout stays).
       Drag a cell window by its title bar: it stays where dropped. Resize a cell window by its border: it also leaves
       its cell and keeps the size you gave it. Maximize a cell window, then restore it: it goes back to its cell.
-      Ctrl+Alt+N on a cell window sends it to the other monitor's strip; its cell stays empty.
+      Ctrl+Alt+N on a cell window sends it to the other monitor's strip; its cell stays empty. The last cell window:
+      in 2 across, drag one cell window out, then drag the other into a new strip position: the layout ends and the
+      drop applies (the window moves to where it was dropped in the strip, not back to its old slot). Same with
+      Win+← on the last cell window: the layout ends right away and the snap applies as usual.
 - [ ] A window arriving ends the layout: with a layout on monitor 1, Ctrl+Alt+N a window from monitor 2 (or drag it
       across, or Win+Shift+→ it across): monitor 1's layout ends and the window is visible and focused.
 - [ ] No cell windows left: in 2 across, close both cell windows (or minimize both, then restore one): the layout
       ends and the strip comes back, never an empty screen with everything parked. Close a cell window right as
       Windows activates a waiting window (e.g. Alt+F4 quickly): the layout stays and the other cell is focused.
 - [ ] Tray menu: right-click the tray icon → Layouts: the 7 shapes with pictures and Back to the strip, each with
-      its shortcut text (edit a layout hotkey in settings.json and Reload settings: the text follows). Picking one
-      acts on the monitor the pointer was on when the menu opened.
+      its shortcut text (edit a layout hotkey in settings.json and Reload settings: the text follows; a hotkey that
+      could not be registered shows no text). Picking one acts on the monitor the pointer was on when the menu
+      opened. While paused, Layouts is greyed out.
 - [ ] Two monitors: a 4 grid on one monitor and 2 across on the other at the same time; back to the strip on one
       leaves the other's layout on. Clicking a window on the other monitor doesn't end this one's layout. Waiting
       windows at the shared edge are never visible on the other monitor.
 - [ ] Desktop switch: with a layout on, switch desktop and back: the strip is back (no layout). Same after docking
-      or undocking.
+      or undocking, or changing the resolution or taskbar size. A wallpaper change (or a slideshow step) and
+      sleep / resume with the same monitors keep the layout on.
 - [ ] Pause and Quit: with a layout on, Pause: every window goes back to its original place (from before
       RibbonWin). Resume: plain strips, no layout. With a layout on, Quit: same restore.
 

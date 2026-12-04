@@ -286,9 +286,10 @@ internal sealed partial class TilingController : IDisposable
         // Fresh, not the cache: mid-switch the cache is stale and the pinned rule would reject the window.
         var facts = _query.Facts(hwnd, CurrentDesktopNow());
         if (!Eligibility.IsManageable(facts, _ignore, _query.SelfElevated)) return;
-        bool fresh = _workspace.SlotOf(hwnd) is null; // not coming back from minimized
+        bool restored = _workspace.SlotOf(hwnd) is not null; // coming back from minimized
         AddWindow(hwnd, facts, afterFocused, null, null, Monitors.All());
-        if (fresh) OnAdoptedIntoLayout(hwnd);
+        // New or restored, it must be visible: back in its slot it isn't a cell window and would be parked.
+        OnAdoptedIntoLayout(hwnd, restored ? "a window was restored" : "a new window opened");
     }
 
     /// <summary>
@@ -512,10 +513,10 @@ internal sealed partial class TilingController : IDisposable
             RequestLayout(target);
             return;
         }
-        // With a layout on, the strip isn't changed: a dragged window only leaves its cell (or stays parked).
-        if (HasLayout(found.Key))
+        // With a layout on, the strip isn't changed: a dragged window only leaves its cell (or stays parked). If it
+        // was the last cell window, the layout ends here and the drop below applies as usual.
+        if (HasLayout(found.Key) && ReleaseFromLayout(hwnd, found.Key, found.Strip, "dragged") != ReleaseResult.NoCellWindowLeft)
         {
-            ReleaseFromLayout(hwnd, found.Key, "dragged");
             RequestLayout(found.Key);
             return;
         }
@@ -562,11 +563,15 @@ internal sealed partial class TilingController : IDisposable
             RequestLayout(target);
             return;
         }
-        // With a layout on, the strip isn't changed: a snapped cell window only leaves its cell.
+        // With a layout on, the strip isn't changed: a snapped cell window only leaves its cell. If it was the last
+        // cell window, the layout ends here and the usual Snap rules below apply.
         if (HasLayout(found.Key))
         {
-            if (!ReleaseFromLayout(hwnd, found.Key, "snapped")) RequestLayout(found.Key);
-            return;
+            switch (ReleaseFromLayout(hwnd, found.Key, found.Strip, "snapped"))
+            {
+                case ReleaseResult.Released: return;
+                case ReleaseResult.NotACellWindow: RequestLayout(found.Key); return;
+            }
         }
 
         var width = WidthSteps.Nearest(visible.Width, monitor.WorkArea.Width, _settings.Gap, _settings.WidthSteps);

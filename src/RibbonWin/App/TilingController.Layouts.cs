@@ -73,6 +73,8 @@ internal sealed partial class TilingController
         Log.Info($"Layout {fit} on, {picked.Count} windows (asked {shape}, {(fromTray ? "tray" : "hotkey")}).");
         strip.Focus(picked[0]);
         RequestLayout(key);
+        // Above any maximized window of the strip (it keeps its place): cells in reverse order, then cell 1 activated.
+        foreach (var h in picked.AsEnumerable().Reverse()) _mover.Raise(h);
         if (foreground != picked[0]) _mover.Activate(picked[0]);
     }
 
@@ -115,10 +117,21 @@ internal sealed partial class TilingController
         EndLayout(target, "a window moved in");
     }
 
-    /// <summary>Desktop switch, display change: every layout ends.</summary>
+    /// <summary>Desktop switch: every layout ends.</summary>
     private void DropAllLayouts(string reason)
     {
         foreach (var key in _layouts.Keys.ToList()) EndLayout(key, reason);
+    }
+
+    /// <summary>
+    /// A display change (already applied to the strips): layouts whose monitor is gone, whose work area changed or
+    /// whose strip was re-keyed end; the others stay (a wallpaper change or a resume also raises the event).
+    /// </summary>
+    private void EndLayoutsForDisplayChange(IReadOnlyList<MonitorInfo> monitors, IReadOnlyList<StripKey> rekeyed)
+    {
+        Rect? WorkAreaNow(StripKey key) => monitors.FirstOrDefault(m => m.DevicePath == key.Monitor)?.WorkArea;
+        foreach (var key in ActiveLayout.EndedByDisplayChange(_layouts.ToList(), WorkAreaNow, rekeyed))
+            EndLayout(key, "display change");
     }
 
     /// <summary>
@@ -165,13 +178,16 @@ internal sealed partial class TilingController
         long now = Environment.TickCount64;
         // The fallback FOREGROUND can arrive before the cell window's hide / minimize / destroy event.
         VacateGoneCells(layout, now);
-        if (layout.InGrace(now) && MostRecentCellWindow(key, layout) is { } cell)
+        string reason = "a parked window was activated";
+        if (layout.InGrace(now))
         {
-            _mover.Activate(cell);
-            return false;
+            if (MostRecentCellWindow(key, layout) is not { } cell) reason = "no cell windows left";
+            else if (_mover.Activate(cell)) return false;
+            // Refused: the parked window keeps the foreground, so it must become visible.
+            else reason = $"0x{cell:X} could not be activated";
         }
         _recency.Touch(hwnd);
-        EndLayout(key, layout.InGrace(now) ? "no cell windows left" : "a parked window was activated");
+        EndLayout(key, reason);
         return true;
     }
 
@@ -210,18 +226,26 @@ internal sealed partial class TilingController
         return true;
     }
 
-    /// <summary>A cell window the user snapped or dragged leaves its cell; it stays where the user put it. True if it was in a cell.</summary>
-    private bool ReleaseFromLayout(nint hwnd, StripKey key, string why)
+    /// <summary>
+    /// A cell window the user snapped or dragged leaves its cell; it stays where the user put it. If it was the last
+    /// cell window of the strip, the layout ends here (<see cref="ReleaseResult.NoCellWindowLeft"/>): the caller then
+    /// applies its usual drop / Snap rules, and the strip re-lays out normally with them.
+    /// </summary>
+    private ReleaseResult ReleaseFromLayout(nint hwnd, StripKey key, Strip strip, string why)
     {
-        if (!_layouts.TryGetValue(key, out var layout) || !layout.Release(hwnd)) return false;
+        if (!_layouts.TryGetValue(key, out var layout)) return ReleaseResult.NotACellWindow;
+        var result = layout.Release(hwnd, h => strip.IndexOf(h) >= 0);
+        if (result == ReleaseResult.NotACellWindow) return result;
         Log.Info($"0x{hwnd:X} was {why}: it left its layout cell.");
-        return true;
+        // Re-laid out even when the Snap rules wouldn't (same width step): the parked windows must come back.
+        if (result == ReleaseResult.NoCellWindowLeft) EndLayout(key, "no cell windows left");
+        return result;
     }
 
-    /// <summary>A newly adopted window must be visible: it ends its strip's layout.</summary>
-    private void OnAdoptedIntoLayout(nint hwnd)
+    /// <summary>A newly adopted or restored window must be visible: it ends its strip's layout.</summary>
+    private void OnAdoptedIntoLayout(nint hwnd, string reason)
     {
-        if (_workspace.Find(hwnd) is { } found && HasLayout(found.Key)) EndLayout(found.Key, "a new window opened");
+        if (_workspace.Find(hwnd) is { } found && HasLayout(found.Key)) EndLayout(found.Key, reason);
     }
 
     private nint? MostRecentCellWindow(StripKey key, ActiveLayout layout)

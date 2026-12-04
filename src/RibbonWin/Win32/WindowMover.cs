@@ -93,6 +93,13 @@ internal sealed class WindowMover
             Log.Info($"SetWindowPlacement(0x{hwnd:X}) failed (error {Marshal.GetLastWin32Error()}).");
     }
 
+    /// <summary>Puts a window at the top of the z-order without activating, moving or sizing it. Hung windows are skipped.</summary>
+    public void Raise(nint hwnd)
+    {
+        if (hwnd == 0 || IsHungAppWindow(hwnd)) return;
+        SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+    }
+
     public bool Activate(nint hwnd)
     {
         if (SetForegroundWindow(hwnd)) return true;

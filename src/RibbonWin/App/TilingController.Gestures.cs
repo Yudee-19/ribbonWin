@@ -45,7 +45,7 @@ internal sealed partial class TilingController
     /// <summary>
     /// Starts sliding the strip under the cursor on the current desktop. False if paused, the strip is empty, or
     /// everything already fits. Until EndSlide / CancelSlide, that strip's normal layouts, snap detection and drag
-    /// reordering are suspended. A temporary layout on that strip ends first (even if the slide then doesn't start).
+    /// reordering are suspended. A temporary layout on that strip ends first (only if the slide starts).
     /// </summary>
     public bool BeginSlide([NotNullWhen(true)] out SlideSession? session)
     {
@@ -56,9 +56,9 @@ internal sealed partial class TilingController
         var monitor = Monitors.UnderCursor();
         var key = new StripKey(_currentDesktop, monitor.DevicePath);
         if (!_workspace.Strips.TryGetValue(key, out var strip) || strip.Columns.Count == 0) return false;
-        EndLayout(key, "gesture slide"); // three-finger slide and Alt+wheel: back to the strip first
         int max = Layout.MaxScroll(strip, monitor.WorkArea, _layout);
-        if (max == 0) return false;
+        if (max == 0) return false; // nothing can slide: a layout stays on (Alt+wheel isn't even caught there)
+        EndLayout(key, "gesture slide"); // three-finger slide and Alt+wheel: back to the strip first
 
         var edges = StripEdges.For(monitor.Bounds, Monitors.All().Select(m => m.Bounds).ToList(), _settings.Gap);
         session = _slide = new SlideSession(key, monitor.WorkArea, edges, Math.Clamp(strip.ScrollOffset, 0, max), max);

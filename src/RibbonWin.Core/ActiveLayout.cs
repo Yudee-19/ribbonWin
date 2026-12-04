@@ -1,5 +1,16 @@
 namespace RibbonWin.Core;
 
+/// <summary>What <see cref="ActiveLayout.Release(nint, Func{nint, bool})"/> did.</summary>
+public enum ReleaseResult
+{
+    /// <summary>The window was not in a cell: nothing changed.</summary>
+    NotACellWindow,
+    /// <summary>The window left its cell; other cell windows remain.</summary>
+    Released,
+    /// <summary>The window left its cell and no cell window is left in the strip: the layout should end.</summary>
+    NoCellWindowLeft,
+}
+
 /// <summary>
 /// A temporary layout on one strip: a placement override. The strip itself (order, widths, stacks, scroll) is never
 /// changed; its windows in <see cref="CellWindows"/> sit in their cells, the others share one parked spot.
@@ -45,6 +56,30 @@ public sealed class ActiveLayout(LayoutShape Shape, IReadOnlyList<nint> CellWind
         _cells[cell] = 0;
         _released.Add(hwnd);
         return true;
+    }
+
+    /// <summary>
+    /// <see cref="Release(nint)"/>, also telling whether any cell still holds a window for which
+    /// <paramref name="inStrip"/> is true.
+    /// </summary>
+    public ReleaseResult Release(nint hwnd, Func<nint, bool> inStrip)
+    {
+        if (!Release(hwnd)) return ReleaseResult.NotACellWindow;
+        return HasCellWindowIn(inStrip) ? ReleaseResult.Released : ReleaseResult.NoCellWindowLeft;
+    }
+
+    /// <summary>
+    /// The layouts a display change ends: those whose monitor is gone (<paramref name="workAreaNow"/> null), whose
+    /// monitor's work area is no longer the one the cells fill, or whose strip was re-keyed (windows moved in or out).
+    /// The others (wallpaper change, resume with nothing changed) stay on.
+    /// </summary>
+    public static IReadOnlyList<TKey> EndedByDisplayChange<TKey>(IEnumerable<KeyValuePair<TKey, ActiveLayout>> layouts,
+        Func<TKey, Rect?> workAreaNow, IEnumerable<TKey> rekeyed)
+    {
+        var moved = rekeyed.ToHashSet();
+        return [.. layouts
+            .Where(l => workAreaNow(l.Key) is not { } work || work != l.Value.WorkArea || moved.Contains(l.Key))
+            .Select(l => l.Key)];
     }
 
     /// <summary>

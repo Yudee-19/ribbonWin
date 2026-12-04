@@ -25,8 +25,9 @@ internal sealed class TrayApp : ApplicationContext
     private readonly nint _iconHandle;
     private readonly ToolStripMenuItem _pauseItem;
     private readonly ToolStripMenuItem _startupItem;
-    /// <summary>The Layouts submenu items with their settings hotkey names, for the shortcut text.</summary>
-    private readonly List<(ToolStripMenuItem Item, string Hotkey)> _layoutItems = [];
+    private readonly ToolStripMenuItem _layoutsMenu;
+    /// <summary>The Layouts submenu items with their hotkey actions, for the shortcut text.</summary>
+    private readonly List<(ToolStripMenuItem Item, HotkeyAction Hotkey)> _layoutItems = [];
     private readonly List<Image> _menuImages = [];
     private Settings _settings;
     private bool _disposed;
@@ -50,7 +51,8 @@ internal sealed class TrayApp : ApplicationContext
         _pauseItem = new ToolStripMenuItem("Pause", null, (_, _) => TogglePause());
         _startupItem = new ToolStripMenuItem("Start with Windows", null, (_, _) => ToggleStartWithWindows());
         var menu = new ContextMenuStrip();
-        menu.Items.Add(CreateLayoutsMenu());
+        _layoutsMenu = CreateLayoutsMenu();
+        menu.Items.Add(_layoutsMenu);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(_pauseItem);
         menu.Items.Add("Reload settings", null, (_, _) => ReloadSettings());
@@ -62,6 +64,7 @@ internal sealed class TrayApp : ApplicationContext
         {
             _controller.TrayPointer = Cursor.Position; // layout items act on the monitor under it
             UpdateLayoutShortcuts();
+            _layoutsMenu.Enabled = !_controller.Paused; // layouts do nothing while paused
             _pauseItem.Text = _controller.Paused ? "Resume" : "Pause";
             _startupItem.Checked = StartupShortcut.IsEnabled();
         };
@@ -141,20 +144,20 @@ internal sealed class TrayApp : ApplicationContext
     private ToolStripMenuItem CreateLayoutsMenu()
     {
         var layouts = new ToolStripMenuItem("Layouts");
-        (string Text, LayoutShape Shape, string Hotkey)[] shapes =
+        (string Text, LayoutShape Shape, HotkeyAction Hotkey)[] shapes =
         [
-            ("2 across", LayoutShape.Two, "layoutTwo"),
-            ("3 in a row", LayoutShape.Three, "layoutThree"),
-            ("Stack left (2+1)", LayoutShape.StackLeft, "layoutStackLeft"),
-            ("Stack right (1+2)", LayoutShape.StackRight, "layoutStackRight"),
-            ("4 grid", LayoutShape.Four, "layoutFour"),
-            ("5 grid", LayoutShape.Five, "layoutFive"),
-            ("6 grid", LayoutShape.Six, "layoutSix"),
+            ("2 across", LayoutShape.Two, HotkeyAction.LayoutTwo),
+            ("3 in a row", LayoutShape.Three, HotkeyAction.LayoutThree),
+            ("Stack left (2+1)", LayoutShape.StackLeft, HotkeyAction.LayoutStackLeft),
+            ("Stack right (1+2)", LayoutShape.StackRight, HotkeyAction.LayoutStackRight),
+            ("4 grid", LayoutShape.Four, HotkeyAction.LayoutFour),
+            ("5 grid", LayoutShape.Five, HotkeyAction.LayoutFive),
+            ("6 grid", LayoutShape.Six, HotkeyAction.LayoutSix),
         ];
         foreach (var (text, shape, hotkey) in shapes)
             AddLayoutItem(layouts, text, LayoutIcons.For(shape), hotkey, () => _controller.ApplyPreset(shape, fromTray: true));
         layouts.DropDownItems.Add(new ToolStripSeparator());
-        AddLayoutItem(layouts, "Back to the strip", LayoutIcons.Strip(), "layoutBack", () =>
+        AddLayoutItem(layouts, "Back to the strip", LayoutIcons.Strip(), HotkeyAction.LayoutBack, () =>
         {
             if (_controller.TrayPointer is { } p) _controller.BackToStrip(_controller.StripAt(p));
         });
@@ -162,7 +165,7 @@ internal sealed class TrayApp : ApplicationContext
         return layouts;
     }
 
-    private void AddLayoutItem(ToolStripMenuItem parent, string text, Image image, string hotkey, Action onClick)
+    private void AddLayoutItem(ToolStripMenuItem parent, string text, Image image, HotkeyAction hotkey, Action onClick)
     {
         _menuImages.Add(image);
         var item = new ToolStripMenuItem(text, image, (_, _) => onClick()) { ShowShortcutKeys = true };
@@ -170,12 +173,14 @@ internal sealed class TrayApp : ApplicationContext
         _layoutItems.Add((item, hotkey));
     }
 
-    /// <summary>Shortcut text from the current settings (blank if the hotkey is not set).</summary>
+    /// <summary>Shortcut text from the current settings; blank if the hotkey is not set or could not be registered.</summary>
     private void UpdateLayoutShortcuts()
     {
         foreach (var (item, hotkey) in _layoutItems)
         {
-            var text = _settings.Hotkeys.FirstOrDefault(h => string.Equals(h.Key, hotkey, StringComparison.OrdinalIgnoreCase)).Value;
+            var text = _hotkeys.Registered.Contains(hotkey)
+                ? _settings.Hotkeys.FirstOrDefault(h => string.Equals(h.Key, hotkey.ToString(), StringComparison.OrdinalIgnoreCase)).Value
+                : null;
             item.ShortcutKeyDisplayString = text ?? "";
         }
     }

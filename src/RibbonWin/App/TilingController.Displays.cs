@@ -54,9 +54,9 @@ internal sealed partial class TilingController
         }
 
         if (_slide is not null) _slide.Stale = true; // its monitor geometry may be gone; layouts resume now
-        DropAllLayouts("display change");
         var present = monitors.Select(m => m.DevicePath).ToHashSet(StringComparer.Ordinal);
         var changed = _workspace.OnMonitorsChanged(present, primary.DevicePath);
+        EndLayoutsForDisplayChange(monitors, changed); // the others are re-applied by the passes below
         Log.Info($"Display change: {monitors.Count} monitors, {changed.Count} strips re-keyed.");
         foreach (var key in changed) RequestLayout(key); // other desktops' keys only refresh the state file
         RelayoutAll();

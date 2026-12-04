@@ -107,4 +107,45 @@ public class ActiveLayoutTests
         Assert.True(l.InGrace(100 + ActiveLayout.GraceMs));
         Assert.Equal([1, 2], l.CellWindows);
     }
+    [Fact]
+    public void Release_InStrip_TellsWhenNoCellWindowIsLeft()
+    {
+        var l = new ActiveLayout(LayoutShape.Three, [1, 2, 3], Work);
+        Assert.Equal(ReleaseResult.NotACellWindow, l.Release(9, h => true));
+        Assert.Equal(ReleaseResult.Released, l.Release(1, h => true));
+        l.Vacate(2, 0);
+        Assert.Equal(ReleaseResult.NoCellWindowLeft, l.Release(3, h => true));
+        Assert.Equal([0, 0, 0], l.CellWindows);
+        Assert.False(l.IsParked(3));
+    }
+
+    [Fact]
+    public void Release_InStrip_CellWindowsNoLongerInTheStripDontCount()
+    {
+        var l = new ActiveLayout(LayoutShape.Two, [1, 2], Work);
+        Assert.Equal(ReleaseResult.NoCellWindowLeft, l.Release(1, h => h != 2));
+    }
+
+    [Fact]
+    public void EndedByDisplayChange_OnlyGoneMonitorsChangedWorkAreasAndRekeyedStrips()
+    {
+        var other = new Rect(0, 0, 1920, 1000);
+        var layouts = new Dictionary<string, ActiveLayout>
+        {
+            ["same"] = new(LayoutShape.Two, [1, 2], Work),
+            ["gone"] = new(LayoutShape.Two, [3, 4], Work),
+            ["taskbar"] = new(LayoutShape.Two, [5, 6], Work),
+            ["rekeyed"] = new(LayoutShape.Two, [7, 8], Work),
+        };
+        Rect? WorkAreaOf(string k) => k switch { "gone" => null, "taskbar" => other, _ => Work };
+        var ended = ActiveLayout.EndedByDisplayChange(layouts, WorkAreaOf, ["rekeyed", "elsewhere"]);
+        Assert.Equal(["gone", "taskbar", "rekeyed"], ended);
+    }
+
+    [Fact]
+    public void EndedByDisplayChange_NothingChanged_KeepsEveryLayout()
+    {
+        var layouts = new Dictionary<string, ActiveLayout> { ["a"] = new(LayoutShape.Four, [1], Work) };
+        Assert.Empty(ActiveLayout.EndedByDisplayChange(layouts, _ => Work, []));
+    }
 }

@@ -1,0 +1,62 @@
+<UserControl x:Class="RibbonWin.Ui.Preferences.HelpPage" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:RibbonWin.Ui.Controls">
+    <StackPanel>
+        <TextBlock Style="{StaticResource RwPageTitle}" Text="Help and about" />
+
+        <Border Style="{StaticResource RwCard}" Padding="18">
+            <StackPanel Orientation="Horizontal">
+                <ContentControl x:Name="GlyphHost" Focusable="False" Margin="0,0,16,0" VerticalAlignment="Center" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="RibbonWin" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                    <TextBlock x:Name="Version" FontSize="13" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <TextBlock Style="{StaticResource RwSectionTitle}" Text="Something not right?" />
+        <c:SettingRow x:Name="PutBackRow" Title="Put all windows back"
+                      Text="Pauses tiling and returns every window to where it was before RibbonWin."
+                      Icon="M4,10 A6,6 0 1 0 6,5.5 M4,4 V7 H7">
+            <Button x:Name="PutBackButton" Content="Put back" MinWidth="80" Click="OnPutBack" AutomationProperties.Name="Put all windows back" />
+        </c:SettingRow>
+        <c:SettingRow x:Name="CopyRow" Title="Copy diagnostic info"
+                      Text="Your monitors, touchpad and the last 200 log lines. Paste it into a bug report. Window titles are left out."
+                      Icon="M4,3 h12 v14 h-12 Z M7,7 h6 M7,10 h6 M7,13 h4">
+            <Button Content="Copy" MinWidth="80" Click="OnCopy" AutomationProperties.Name="Copy diagnostic info" />
+        </c:SettingRow>
+        <c:SettingRow x:Name="ReportRow" Title="Report a problem"
+                      Text="Opens the issue page with your diagnostic info filled in."
+                      Icon="M3,6 h14 v9 h-14 Z M3,6 l7,5 7,-5">
+            <Button Content="Report" MinWidth="80" Click="OnReport" AutomationProperties.Name="Report a problem" />
+        </c:SettingRow>
+        <c:SettingRow x:Name="TourRow" Title="Show the welcome tour again"
+                      Text="Shortcuts, gestures and setup in four steps."
+                      Icon="M3,10 A7,7 0 1 0 17,10 A7,7 0 1 0 3,10 Z M8,8 A2,2 0 1 1 10.5,10 C10,10.2 10,10.6 10,11.2 M10,14 h0.01">
+            <Button Content="Show" MinWidth="80" Click="OnTour" AutomationProperties.Name="Show the welcome tour again" />
+        </c:SettingRow>
+        <c:SettingRow x:Name="ResetRow" Title="Reset all settings"
+                      Text="Shortcuts, gestures and app rules go back to the defaults."
+                      Icon="M4,4 h12 v12 h-12 Z M8,8 l4,4 M12,8 l-4,4">
+            <Grid>
+                <Button x:Name="ResetButton" Content="Reset" MinWidth="80" Click="OnReset" AutomationProperties.Name="Reset all settings" />
+                <StackPanel x:Name="ConfirmPanel" Orientation="Horizontal" Visibility="Collapsed">
+                    <Button Content="Cancel" MinWidth="80" Margin="0,0,8,0" Click="OnCancelReset" />
+                    <Button x:Name="ConfirmButton" Style="{StaticResource RwPrimaryButton}" Content="Reset everything"
+                            Click="OnConfirmReset" />
+                </StackPanel>
+            </Grid>
+        </c:SettingRow>
+
+        <TextBlock Style="{StaticResource RwSectionTitle}" Text="Advanced" />
+        <c:SettingRow x:Name="FileRow" Title="Settings file"
+                      Text="Everything on these pages, as a file. After you edit it, reload it here."
+                      Icon="M5,2.5 h7 l3,3 v12 h-10 Z M12,2.5 v3 h3">
+            <StackPanel Orientation="Horizontal">
+                <Button Content="Open" MinWidth="80" Margin="0,0,8,0" Click="OnOpenFile" AutomationProperties.Name="Open the settings file" />
+                <Button Content="Reload" MinWidth="80" Click="OnReload" AutomationProperties.Name="Reload the settings file" />
+            </StackPanel>
+        </c:SettingRow>
+    </StackPanel>
+</UserControl>

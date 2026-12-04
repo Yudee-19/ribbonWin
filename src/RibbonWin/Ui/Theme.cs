@@ -39,8 +39,11 @@ internal readonly record struct AccentPalette(WpfMedia.Color Light2, WpfMedia.Co
     /// <summary>The accent Windows itself uses for accent fills: the lighter shade on dark, the darker one on light.</summary>
     public WpfMedia.Color FillFor(bool light) => light ? Dark1 : Light2;
 
+    /// <summary>Set only by <c>--preview-ui --theme=</c>: light (true) or dark (false) instead of Windows' app mode.</summary>
+    public static bool? ForceLight { get; set; }
+
     /// <summary>Apps in light mode (Settings › Personalization › Colors › app mode). Missing means light.</summary>
-    public static bool AppsUseLightTheme() => ReadPersonalize("AppsUseLightTheme");
+    public static bool AppsUseLightTheme() => ForceLight ?? ReadPersonalize("AppsUseLightTheme");
 
     /// <summary>The taskbar (and tray) in light mode ("Windows mode"). Missing means light.</summary>
     public static bool TaskbarUsesLightTheme() => ReadPersonalize("SystemUsesLightTheme");

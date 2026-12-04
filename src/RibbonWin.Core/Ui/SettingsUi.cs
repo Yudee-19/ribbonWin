@@ -13,6 +13,14 @@ public static class SettingsUi
     private static readonly double[] Sensitivities = [0.75, 1.1, 1.5, 2.0, 2.6];
     public static readonly double[] ChipValues = [0.25, 1.0 / 3, 0.5, 2.0 / 3, 0.75, 1.0];
 
+    /// <summary>The gap slider's range is 0 to this; larger stored gaps show as Custom.</summary>
+    public const int GapMax = 24;
+
+    /// <summary>The New window width segments: ⅓ ½ ⅔ Full.</summary>
+    public static readonly double[] NewWidthValues = [1.0 / 3, 0.5, 2.0 / 3, 1.0];
+
+    private static readonly string[] SlideNames = ["Short", "A bit short", "Normal", "A bit far", "Far"];
+
     /// <summary>Slider step 1–5 → gestureSensitivity. Throws for any other step (0 means Custom and has no value).</summary>
     public static double SensitivityForStep(int step) =>
         step is >= 1 and <= 5 ? Sensitivities[step - 1] : throw new ArgumentOutOfRangeException(nameof(step), step, "Step must be 1 to 5.");
@@ -23,6 +31,37 @@ public static class SettingsUi
         for (var i = 0; i < Sensitivities.Length; i++)
             if (Math.Abs(Sensitivities[i] - value) < Eps) return i + 1;
         return 0;
+    }
+
+    /// <summary>The slide-distance slider's label for step 1–5. Throws for any other step.</summary>
+    public static string SlideDistanceName(int step) =>
+        step is >= 1 and <= 5 ? SlideNames[step - 1] : throw new ArgumentOutOfRangeException(nameof(step), step, "Step must be 1 to 5.");
+
+    /// <summary>The label for a stored sensitivity: its step's name, or "Custom (value)".</summary>
+    public static string SlideDistanceLabel(double sensitivity) =>
+        StepForSensitivity(sensitivity) is var step and > 0 ? SlideDistanceName(step) : CustomLabel(sensitivity, Sensitivities)!;
+
+    public static bool GapIsCustom(int gap) => gap is < 0 or > GapMax;
+
+    public static string GapLabel(int gap) =>
+        GapIsCustom(gap) ? $"Custom ({gap.ToString(CultureInfo.InvariantCulture)} px)" : $"{gap.ToString(CultureInfo.InvariantCulture)} px";
+
+    /// <summary>¼ ⅓ ½ ⅔ ¾ Full for the chip values; any other value as a number.</summary>
+    public static string FractionName(double value)
+    {
+        string[] names = ["¼", "⅓", "½", "⅔", "¾", "Full"];
+        for (var i = 0; i < ChipValues.Length; i++)
+            if (Math.Abs(ChipValues[i] - value) < Eps) return names[i];
+        return value.ToString("0.##", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>"Custom (0.4, 0.6)" for the width steps no chip can show; null when every step has a chip.</summary>
+    public static string? CustomStepsLabel(double[] steps)
+    {
+        var custom = WidthChips(steps).Custom;
+        return custom.Length == 0
+            ? null
+            : "Custom (" + string.Join(", ", custom.Select(c => c.ToString("0.##", CultureInfo.InvariantCulture))) + ")";
     }
 
     public static ChipState WidthChips(double[] steps)

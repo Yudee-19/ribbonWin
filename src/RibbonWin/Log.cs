@@ -15,6 +15,31 @@ internal static class Log
     public static void Error(string msg, Exception? ex = null) =>
         Write("ERROR", ex is null ? msg : $"{msg}{Environment.NewLine}{ex}");
 
+    /// <summary>The last <paramref name="count"/> lines of the log (for Copy diagnostic info); empty if unreadable.</summary>
+    public static IReadOnlyList<string> Tail(int count)
+    {
+        lock (Gate)
+        {
+            try
+            {
+                if (!File.Exists(FilePath)) return [];
+                using var stream = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream);
+                var lines = new Queue<string>(count + 1);
+                while (reader.ReadLine() is { } line)
+                {
+                    lines.Enqueue(line);
+                    if (lines.Count > count) lines.Dequeue();
+                }
+                return [.. lines];
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return [];
+            }
+        }
+    }
+
     private static void Write(string level, string msg)
     {
         lock (Gate)

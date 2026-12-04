@@ -55,7 +55,12 @@ internal partial class TrayFlyout : Wpf.Window
         BuildShapes();
 
         _controller.PausedChanged += OnPausedChanged;
-        Closed += (_, _) => _controller.PausedChanged -= OnPausedChanged;
+        _controller.StatusChanged += OnStatusChanged;
+        Closed += (_, _) =>
+        {
+            _controller.PausedChanged -= OnPausedChanged;
+            _controller.StatusChanged -= OnStatusChanged;
+        };
         Deactivated += (_, _) => { if (_closeOnDeactivate) CloseSoon(); };
         Closing += (_, _) => _closing = true;
         KeyDown += (_, e) => { if (e.Key == WpfInput.Key.Escape) Close(); };
@@ -83,6 +88,9 @@ internal partial class TrayFlyout : Wpf.Window
 
     private void OnPausedChanged() => ShowStatus(animate: true);
 
+    /// <summary>Counts changed while open: only the subtitle moves.</summary>
+    private void OnStatusChanged() => Subtitle.Text = StatusText.FlyoutSubtitle(_controller.Paused, _controller.WindowCount);
+
     private void ShowStatus(bool animate)
     {
         bool paused = _controller.Paused;
@@ -94,6 +102,7 @@ internal partial class TrayFlyout : Wpf.Window
             paused ? "TextFillColorPrimaryBrush" : Theme.OnAccentBrushKey);
         ToggleIcon.Data = WpfMedia.Geometry.Parse(paused ? "M7,5 L15,10 L7,15 Z" : "M7,5 L7,15 M13,5 L13,15");
         foreach (WpfControls.Button b in Shapes.Children) b.IsEnabled = !paused; // layouts do nothing while paused
+        BackToStrip.IsEnabled = !paused;
 
         if (Toggle.Template.FindName("AccentLayer", Toggle) is not WpfControls.Border layer) return;
         double target = paused ? 0 : 1;

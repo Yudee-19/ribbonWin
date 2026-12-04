@@ -1,10 +1,11 @@
 using RibbonWin.Core;
+using RibbonWin.Core.Ui;
 
 namespace RibbonWin.Ui;
 
 /// <summary>
 /// What the UI needs from the running app. The real one wraps <c>TilingController</c> (see TrayApp); <c>--preview-ui</c>
-/// uses <see cref="PreviewController"/>, which moves no windows.
+/// uses <see cref="PreviewController"/>, which moves no windows. Everything is called and raised on the UI thread.
 /// </summary>
 internal interface IUiController
 {
@@ -14,8 +15,11 @@ internal interface IUiController
     int WindowCount { get; }
     int MonitorCount { get; }
 
-    /// <summary>Raised on the UI thread when <see cref="Paused"/> changes.</summary>
+    /// <summary>Raised when <see cref="Paused"/> changes.</summary>
     event Action? PausedChanged;
+
+    /// <summary>Raised when <see cref="WindowCount"/> or <see cref="MonitorCount"/> may have changed (cheap to handle).</summary>
+    event Action? StatusChanged;
 
     void Pause();
     void Resume();
@@ -31,8 +35,44 @@ internal interface IUiController
 
     void Quit();
 
-    // Until Task 3's Settings window: what the old tray menu offered, so nothing is lost meanwhile.
     bool StartWithWindows { get; set; }
+
+    // ---- Settings ----
+
+    /// <summary>The settings in use.</summary>
+    Settings Settings { get; }
+
+    /// <summary>Raised after <see cref="Settings"/> changed (a save from the UI, or a reload).</summary>
+    event Action? SettingsChanged;
+
+    /// <summary>
+    /// Saves <paramref name="settings"/> to settings.json, then applies it through the same path as a reload (tiler,
+    /// gestures, hotkeys). Returns the shortcuts Windows refused. A failed write is reported to the user; the settings
+    /// still apply for this run.
+    /// </summary>
+    IReadOnlyList<(HotkeyAction Action, Hotkey Key)> SaveSettings(Settings settings);
+
+    /// <summary>True when the action's shortcut is registered (Windows didn't refuse it).</summary>
+    bool IsShortcutActive(HotkeyAction action);
+
+    /// <summary>While true, no global shortcut is registered, so a shortcut being recorded reaches the Settings window.</summary>
+    void SuspendHotkeys(bool suspended);
+
     void OpenSettingsFile();
+
+    /// <summary>Reads settings.json again and applies it (for edits made in the file).</summary>
     void ReloadSettings();
+
+    // ---- Gestures, apps, help ----
+
+    ReadinessState GestureReadiness();
+
+    /// <summary>Opens Windows Settings › Bluetooth &amp; devices › Touchpad.</summary>
+    void OpenTouchpadSettings();
+
+    /// <summary>The app windows open now (Settings › Apps).</summary>
+    IReadOnlyList<AppWindow> AppWindows();
+
+    /// <summary>Monitors, touchpad, settings, version and the last log lines, with window titles removed.</summary>
+    string DiagnosticInfo();
 }

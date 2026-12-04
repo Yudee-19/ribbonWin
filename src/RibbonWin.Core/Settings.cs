@@ -116,6 +116,14 @@ public static class SettingsStore
         return (merged, null);
     }
 
+    /// <summary>Writes the settings atomically (a temp file, then a replace). Throws IOException / UnauthorizedAccessException.</summary>
+    public static void Save(string path, Settings settings)
+    {
+        var dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        WriteAtomic(path, Serialize(settings));
+    }
+
     /// <summary>v1 → v2: only values still equal to the OLD defaults move to the new defaults; user-changed ones stay.</summary>
     private static readonly (string Key, string Old)[] V1Defaults =
     [

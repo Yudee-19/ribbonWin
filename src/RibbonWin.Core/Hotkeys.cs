@@ -56,6 +56,43 @@ public static class HotkeyParser
         return (ok, errors);
     }
 
+    /// <summary>
+    /// The settings text for a hotkey ("Ctrl+Alt+Shift+Up"), the inverse of <see cref="TryParse"/>. Null when it
+    /// has no modifier or a key the parser can't read (only those keys can be recorded).
+    /// </summary>
+    public static string? Format(Hotkey hotkey)
+    {
+        if (hotkey.Modifiers == KeyModifiers.None) return null;
+        string? key = hotkey.VirtualKey switch
+        {
+            0x25 => "Left",
+            0x26 => "Up",
+            0x27 => "Right",
+            0x28 => "Down",
+            0xDB => "[",
+            0xDD => "]",
+            0x08 => "Backspace",
+            >= 'A' and <= 'Z' or >= '0' and <= '9' => ((char)hotkey.VirtualKey).ToString(),
+            >= 0x70 and <= 0x87 => "F" + (hotkey.VirtualKey - 0x70 + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            _ => null,
+        };
+        if (key is null) return null;
+        var parts = new List<string>();
+        if (hotkey.Modifiers.HasFlag(KeyModifiers.Ctrl)) parts.Add("Ctrl");
+        if (hotkey.Modifiers.HasFlag(KeyModifiers.Alt)) parts.Add("Alt");
+        if (hotkey.Modifiers.HasFlag(KeyModifiers.Shift)) parts.Add("Shift");
+        if (hotkey.Modifiers.HasFlag(KeyModifiers.Win)) parts.Add("Win");
+        parts.Add(key);
+        return string.Join("+", parts);
+    }
+
+    /// <summary>The entries <see cref="ParseAll"/> can't use (an unknown action or an unreadable key), with their values.</summary>
+    public static List<(string Name, string Value)> Unreadable(Dictionary<string, string> map) =>
+        map.Where(kv => !Enum.TryParse<HotkeyAction>(kv.Key, ignoreCase: true, out var a) || !Enum.IsDefined(a)
+                        || !TryParse(kv.Value, out _, out _))
+            .Select(kv => (kv.Key, kv.Value))
+            .ToList();
+
     private static KeyModifiers ParseModifier(string part) => part.ToLowerInvariant() switch
     {
         "ctrl" or "control" => KeyModifiers.Ctrl,

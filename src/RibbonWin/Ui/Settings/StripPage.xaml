@@ -1,0 +1,64 @@
+<UserControl x:Class="RibbonWin.Ui.Preferences.StripPage" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:RibbonWin.Ui.Controls">
+    <StackPanel>
+        <TextBlock Style="{StaticResource RwPageTitle}" Text="Strip" />
+
+        <!-- Status banner -->
+        <Border Style="{StaticResource RwCard}" Margin="0,0,0,18" MinHeight="0">
+            <DockPanel>
+                <Ellipse x:Name="StateDot" DockPanel.Dock="Left" Width="10" Height="10" Margin="0,0,14,0"
+                         VerticalAlignment="Center" />
+                <Grid DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <Button x:Name="PauseButton" Click="OnPause" />
+                    <Button x:Name="ResumeButton" Style="{StaticResource RwPrimaryButton}" Click="OnPause" />
+                </Grid>
+                <StackPanel VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" x:Name="BannerText">
+                    <TextBlock x:Name="BannerTitle" FontSize="15" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                    <TextBlock x:Name="BannerSubtitle" FontSize="13" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Preview -->
+        <Border Style="{StaticResource RwCard}">
+            <StackPanel>
+                <TextBlock Style="{StaticResource RwRowTitle}" Text="Preview" />
+                <TextBlock Style="{StaticResource RwRowText}" Text="Changes below show up here right away." Margin="0,2,0,12" />
+                <ContentControl x:Name="PreviewHost" Height="120" Focusable="False" />
+            </StackPanel>
+        </Border>
+
+        <TextBlock Style="{StaticResource RwSectionTitle}" Text="Spacing" />
+        <c:SettingRow Title="Gap between windows" Text="Space around and between windows, in pixels."
+                      Icon="M2,4 h6 v12 h-6 Z M12,4 h6 v12 h-6 Z">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="GapValue" Style="{StaticResource RwValue}" />
+                <Slider x:Name="GapSlider" Style="{StaticResource RwSlider}" Minimum="0" Maximum="24"
+                        AutomationProperties.Name="Gap between windows" ValueChanged="OnGapChanged" />
+            </StackPanel>
+        </c:SettingRow>
+        <c:SettingRow x:Name="NewWidthRow" Title="New window width" Text="How wide a new window opens."
+                      Icon="M3,4 h9 v12 h-9 Z M15,7 v6">
+            <Border Style="{StaticResource RwSegmentGroup}">
+                <StackPanel x:Name="NewWidthSegments" Orientation="Horizontal"
+                            AutomationProperties.Name="New window width" />
+            </Border>
+        </c:SettingRow>
+        <c:SettingRow x:Name="StepsRow" Text="The sizes the resize shortcut steps through."
+                      Icon="M3,10 h14 M6,7 l-3,3 3,3 M14,7 l3,3 -3,3">
+            <Border Style="{StaticResource RwSegmentGroup}">
+                <StackPanel x:Name="StepChips" Orientation="Horizontal" />
+            </Border>
+        </c:SettingRow>
+
+        <TextBlock Style="{StaticResource RwSectionTitle}" Text="Startup" />
+        <c:SettingRow Title="Start with Windows" Text="Tile your windows as soon as you sign in."
+                      Icon="M10,3 v7 M6,5.5 A6,6 0 1 0 14,5.5">
+            <c:ToggleSwitch x:Name="StartSwitch" AutomationProperties.Name="Start with Windows"
+                            Checked="OnStartWithWindows" Unchecked="OnStartWithWindows" />
+        </c:SettingRow>
+    </StackPanel>
+</UserControl>

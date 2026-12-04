@@ -87,6 +87,24 @@ internal sealed class WindowQuery(VirtualDesktops desktops)
 
     public string ClassName(nint hwnd) => ReadClassName(hwnd);
 
+    /// <summary>The full path of the window's process image, or null if it can't be read.</summary>
+    public static string? ImagePath(nint hwnd)
+    {
+        GetWindowThreadProcessId(hwnd, out var pid);
+        var process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        if (process == 0) return null;
+        try
+        {
+            var sb = new StringBuilder(1024);
+            var size = sb.Capacity;
+            return QueryFullProcessImageName(process, 0, sb, ref size) ? sb.ToString() : null;
+        }
+        finally
+        {
+            CloseHandle(process);
+        }
+    }
+
     private static string ReadClassName(nint hwnd)
     {
         var sb = new StringBuilder(256);

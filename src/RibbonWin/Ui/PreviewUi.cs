@@ -8,23 +8,39 @@ namespace RibbonWin.Ui;
 /// <summary>
 /// <c>RibbonWin.exe --preview-ui</c>: opens the flyout and Settings against <see cref="PreviewController"/>, shows a
 /// sample notification, and exits when the windows are closed. Moves no windows, installs no hooks or hotkeys, takes
-/// no single-instance mutex and adds no tray icon. Tasks 3 and 4 add their windows here.
+/// no single-instance mutex, adds no tray icon and writes no settings file.
+/// <list type="bullet">
+/// <item><c>--page=NAME</c> opens only Settings, at that page (strip, shortcuts, gestures, layouts, apps, help).</item>
+/// <item><c>--theme=light|dark</c> forces light or dark instead of following Windows (for screenshots of both).</item>
+/// <item><c>--custom</c> starts from values the controls can't show (they read "Custom (...)").</item>
+/// </list>
 /// </summary>
 internal static class PreviewUi
 {
-    public static void Run()
+    public static void Run(string[] args)
     {
+        string? Arg(string name) => args.FirstOrDefault(a => a.StartsWith(name + "=", StringComparison.OrdinalIgnoreCase))?[(name.Length + 1)..];
+        var page = Arg("--page");
+        bool? forceLight = Arg("--theme")?.ToLowerInvariant() switch { "light" => true, "dark" => false, _ => null };
+        bool custom = args.Contains("--custom", StringComparer.OrdinalIgnoreCase);
+
         SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
-        var controller = new PreviewController();
+        var controller = new PreviewController(custom);
         using var ui = new UiHost(controller, ex =>
         {
             Log.Error("Preview UI crashed.", ex);
             Application.ExitThread();
-        }, preview: true);
+        }, preview: true, forceLight: forceLight);
         ui.LastWindowClosed += Application.ExitThread;
 
-        var notifier = new Notifier(n => Log.Info($"(preview: no tray icon for a balloon) {n.Title}"),
-            ui.WriteToastIcon(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RibbonWin")));
+        if (page is not null)
+        {
+            SynchronizationContext.Current!.Post(_ => ui.ShowSettings(page), null);
+            Application.Run();
+            return;
+        }
+
+        var notifier = new Notifier(n => Log.Info($"(preview: no tray icon for a balloon) {n.Title}"), ui.StartToastIcon(AppInfo.DataDir));
         HotkeyParser.TryParse("Ctrl+Alt+S", out var taken, out _);
 
         // Where the tray would be: the bottom-right of the primary monitor's work area.
@@ -40,15 +56,34 @@ internal static class PreviewUi
     }
 }
 
-/// <summary>A stand-in for the tiler: fixed counts, a Paused flag, and log lines instead of window moves.</summary>
+/// <summary>
+/// A stand-in for the tiler: fixed counts, a Paused flag, settings kept in memory (never written), a sample app list,
+/// and log lines instead of window moves. Ctrl + Alt + T acts as taken by another app, to show that path.
+/// </summary>
 internal sealed class PreviewController : IUiController
 {
+    private static readonly Hotkey TakenByAnotherApp = new(KeyModifiers.Ctrl | KeyModifiers.Alt, 'T');
+    private readonly HashSet<HotkeyAction> _registered = [];
+    private HashSet<HotkeyAction> _activeBeforeSuspend = [];
+    private bool _suspended;
+
+    public PreviewController(bool custom)
+    {
+        var s = Settings.Defaults with { Ignore = [.. Settings.Defaults.Ignore, "Spotify"] };
+        if (custom) s = s with { Gap = 40, DefaultWidth = 0.4, WidthSteps = [1.0 / 3, 0.5, 0.6, 1.0], GestureSensitivity = 0.4 };
+        Settings = s;
+        Register();
+    }
+
     public bool Paused { get; private set; }
-    public int WindowCount => 5;
-    public int MonitorCount => 1;
+    public int WindowCount => Paused ? 0 : 5;
+    public int MonitorCount => Paused ? 0 : 1;
     public bool StartWithWindows { get; set; }
+    public Settings Settings { get; private set; }
 
     public event Action? PausedChanged;
+    public event Action? StatusChanged;
+    public event Action? SettingsChanged;
 
     public void Pause() => SetPaused(true);
     public void Resume() => SetPaused(false);
@@ -58,20 +93,74 @@ internal sealed class PreviewController : IUiController
 
     public string? ShortcutText(HotkeyAction action)
     {
-        var name = char.ToLowerInvariant(action.ToString()[0]) + action.ToString()[1..];
-        return Settings.Defaults.Hotkeys.TryGetValue(name, out var text) && HotkeyParser.TryParse(text, out var key, out _)
-            ? ShortcutRules.Display(key)
-            : null;
+        if (!IsShortcutActive(action)) return null;
+        var text = Settings.Hotkeys.FirstOrDefault(h => string.Equals(h.Key, action.ToString(), StringComparison.OrdinalIgnoreCase)).Value;
+        return text is not null && HotkeyParser.TryParse(text, out var key, out _) ? ShortcutRules.Display(key) : null;
     }
 
     public void Quit() => Application.ExitThread();
     public void OpenSettingsFile() => Log.Info("(preview) Open settings file.");
     public void ReloadSettings() => Log.Info("(preview) Reload settings.");
 
+    public IReadOnlyList<(HotkeyAction Action, Hotkey Key)> SaveSettings(Settings settings)
+    {
+        Log.Info("(preview) Settings saved (in memory only).");
+        Settings = settings;
+        var taken = Register();
+        SettingsChanged?.Invoke();
+        return taken;
+    }
+
+    public bool IsShortcutActive(HotkeyAction action) =>
+        _suspended ? _activeBeforeSuspend.Contains(action) : _registered.Contains(action);
+
+    public void SuspendHotkeys(bool suspended)
+    {
+        if (_suspended == suspended) return;
+        if (suspended) _activeBeforeSuspend = [.. _registered];
+        _suspended = suspended;
+        if (suspended) _registered.Clear(); else Register();
+    }
+
+    public ReadinessState GestureReadiness() => AppInfo.GestureReadiness();
+    public void OpenTouchpadSettings() => Log.Info("(preview) Open touchpad settings.");
+
+    public IReadOnlyList<AppWindow> AppWindows()
+    {
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        return
+        [
+            new("chrome", null, CantTileReason.None), new("chrome", null, CantTileReason.None), new("chrome", null, CantTileReason.None),
+            new("Code", null, CantTileReason.None),
+            new("explorer", Path.Combine(windows, "explorer.exe"), CantTileReason.None),
+            new("explorer", Path.Combine(windows, "explorer.exe"), CantTileReason.None),
+            new("notepad", Path.Combine(windows, "System32", "notepad.exe"), CantTileReason.None),
+            new("CalculatorApp", null, CantTileReason.FixedSize),
+            new("Taskmgr", Path.Combine(windows, "System32", "Taskmgr.exe"), CantTileReason.Admin),
+        ];
+    }
+
+    public string DiagnosticInfo() => AppInfo.DiagnosticInfo(Settings);
+
+    /// <summary>Like HotkeyWindow.Register: the parsed shortcuts, except the one "another app" holds.</summary>
+    private List<(HotkeyAction Action, Hotkey Key)> Register()
+    {
+        _registered.Clear();
+        var taken = new List<(HotkeyAction, Hotkey)>();
+        if (_suspended) return taken;
+        foreach (var (action, key) in HotkeyParser.ParseAll(Settings.Hotkeys).Ok)
+        {
+            if (key == TakenByAnotherApp) taken.Add((action, key));
+            else _registered.Add(action);
+        }
+        return taken;
+    }
+
     private void SetPaused(bool paused)
     {
         if (Paused == paused) return;
         Paused = paused;
         PausedChanged?.Invoke();
+        StatusChanged?.Invoke();
     }
 }

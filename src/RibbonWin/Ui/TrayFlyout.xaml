@@ -24,11 +24,22 @@
                     <ScaleTransform />
                 </Setter.Value>
             </Setter>
+            <Style.Triggers>
+                <!-- Layouts do nothing while paused: the pictures dim so the buttons read as off. -->
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.4" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
         <Style x:Key="LinkButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
             <Setter Property="Margin" Value="3" />
+            <Style.Triggers>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.5" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
     </Window.Resources>
 
@@ -97,7 +108,7 @@
             <UniformGrid Columns="2" Margin="-3">
                 <Button Style="{StaticResource LinkButton}" Content="Settings" Click="OnSettings" />
                 <Button Style="{StaticResource LinkButton}" Content="Help" Click="OnHelp" />
-                <Button Style="{StaticResource LinkButton}" Content="Back to the strip" Click="OnBackToStrip" />
+                <Button x:Name="BackToStrip" Style="{StaticResource LinkButton}" Content="Back to the strip" Click="OnBackToStrip" />
                 <Button Style="{StaticResource LinkButton}" Content="Quit" Click="OnQuit" />
             </UniformGrid>
         </StackPanel>

@@ -6,7 +6,7 @@ namespace RibbonWin.Core.Tests;
 public sealed class StatusTextTests
 {
     [Theory]
-    [InlineData(0, 1, "0 windows on 1 monitor")]
+    [InlineData(0, 1, "No windows tiled yet")]
     [InlineData(1, 1, "1 window on 1 monitor")]
     [InlineData(5, 2, "5 windows on 2 monitors")]
     public void Summary(int windows, int monitors, string expected) =>

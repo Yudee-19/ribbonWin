@@ -45,6 +45,31 @@ public static class ShortcutRules
         return new(true, ShortcutProblem.None);
     }
 
+    /// <summary>What a recorded shortcut's row says about a problem from <see cref="Check"/>; null when there is none.</summary>
+    public static string? ProblemText(ShortcutCheck check, Hotkey key) => check.Problem switch
+    {
+        ShortcutProblem.None => null,
+        ShortcutProblem.NoModifier =>
+            "Add Ctrl, Alt or Win. A shortcut needs at least one of them, so it doesn't get in the way of typing.",
+        ShortcutProblem.WindowsReserved => $"Windows keeps {Display(key)} for itself. Pick a different shortcut.",
+        ShortcutProblem.UsedByRibbonWin =>
+            $"{Display(key)} is already used for “{FriendlyName(check.UsedBy ?? default)}”. Pick a different shortcut, or change that one first.",
+        ShortcutProblem.KnownAppClash =>
+            $"{check.AppName} {(check.AppName?.EndsWith('s') == true ? "use" : "uses")} this for “{check.What}”. RibbonWin will take it while it runs.",
+        _ => null,
+    };
+
+    /// <summary>A newly recorded shortcut Windows refused: the previous one was kept.</summary>
+    public static string TakenText(Hotkey key) => $"{Display(key)} is taken by another app. Your previous shortcut still works.";
+
+    /// <summary>A saved shortcut Windows refused at registration: the action has no working shortcut.</summary>
+    public static string InactiveText(Hotkey key) =>
+        $"{Display(key)} is taken by another app, so this shortcut doesn't work. Click to pick a different one.";
+
+    /// <summary>A key <see cref="HotkeyParser"/> can't store.</summary>
+    public const string UnsupportedKeyText =
+        "That key can't be used in a shortcut. Use a letter, a number, an arrow, F1 to F24, [, ] or Backspace.";
+
     public static string Display(Hotkey hotkey)
     {
         var parts = new List<string>();

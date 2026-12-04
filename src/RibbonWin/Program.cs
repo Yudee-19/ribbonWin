@@ -29,7 +29,7 @@ internal static class Program
         if (args.Contains("--preview-ui", StringComparer.OrdinalIgnoreCase))
         {
             // Against a fake controller: no mutex, no tiler, no hooks, no hotkeys, no tray icon.
-            PreviewUi.Run();
+            PreviewUi.Run(args);
             return;
         }
 

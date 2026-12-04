@@ -48,6 +48,11 @@ internal sealed partial class TilingController : IDisposable
     /// <summary>Monitors with at least one tiled window on the current desktop.</summary>
     public int TiledMonitorCount => _workspace.KeysForDesktop(_currentDesktop).Count(k => _workspace.Strips[k].Columns.Count > 0);
 
+    /// <summary>Raised on the UI thread when <see cref="TiledWindowCount"/> or <see cref="TiledMonitorCount"/> changed.</summary>
+    public event Action? CountsChanged;
+
+    private (int Windows, int Monitors) _lastCounts;
+
     public TilingController(Settings settings, VirtualDesktops desktops, string statePath)
     {
         _desktops = desktops;
@@ -95,10 +100,45 @@ internal sealed partial class TilingController : IDisposable
         RaisePausedChanged();
     }
 
+    /// <summary>
+    /// Uses new settings. Apps turned off (added to the ignore list) leave the strip now, back where they were; apps
+    /// turned on again join it now.
+    /// </summary>
     public void ApplySettings(Settings s)
     {
+        var before = _settings.Ignore;
         UseSettings(s);
+        if (!Paused)
+        {
+            ReleaseIgnored();
+            if (before.Except(s.Ignore, StringComparer.OrdinalIgnoreCase).Any()) AdoptUnmanaged();
+        }
         RelayoutAll();
+    }
+
+    /// <summary>Known windows whose app is now ignored: out of their strip (back to their original rect) and forgotten.</summary>
+    private void ReleaseIgnored()
+    {
+        foreach (var (hwnd, (process, cls)) in _names.ToList())
+        {
+            if (!_ignore.Matches(process, cls)) continue;
+            if (_workspace.Find(hwnd) is { } found)
+            {
+                Unmanage(hwnd, found.Key, "its app was turned off in Settings");
+                continue;
+            }
+            // Minimized (a remembered slot) or hidden: just forget it, so it isn't re-tiled or moved on quit.
+            _workspace.Forget(hwnd);
+            _originals.Remove(hwnd);
+            _names.Remove(hwnd);
+        }
+    }
+
+    /// <summary>An app was turned on again: its open windows join the strip like new windows.</summary>
+    private void AdoptUnmanaged()
+    {
+        foreach (var hwnd in _query.TopLevelWindows())
+            if (_workspace.Find(hwnd) is null && _query.IsVisible(hwnd)) Adopt(hwnd, afterFocused: false);
     }
 
     /// <summary>
@@ -151,6 +191,7 @@ internal sealed partial class TilingController : IDisposable
         ClearLayouts();
         _workspace = new Workspace();
         _lastSaved = null;
+        RaiseCountsIfChanged();
         try
         {
             _layoutTimer.Stop();
@@ -641,10 +682,21 @@ internal sealed partial class TilingController : IDisposable
             else ApplyLayout(strip, Layout.Compute(strip, monitor.WorkArea, _layout, edges));
         }
         UpdateSlidableAreas(monitors);
+        RaiseCountsIfChanged();
 
         // Every workspace change ends in a layout request, so this is where the state file is refreshed.
         _saveTimer.Stop();
         _saveTimer.Start();
+    }
+
+    private void RaiseCountsIfChanged()
+    {
+        var counts = (TiledWindowCount, TiledMonitorCount);
+        if (counts == _lastCounts) return;
+        _lastCounts = counts;
+        // Also reached from RestoreAll (the exit path): a listener's failure must not stop it.
+        try { CountsChanged?.Invoke(); }
+        catch (Exception ex) { Log.Error("A status listener failed.", ex); }
     }
 
     private void SaveState()

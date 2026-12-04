@@ -113,15 +113,15 @@ internal sealed partial class TilingController
         {
             if (_workspace.Find(hwnd) is not { } found
                 || !Eligibility.IsPinned(_desktops.DesktopOf(hwnd), current, _desktops.IsOnCurrentDesktop(hwnd))) continue;
-            Unmanage(hwnd, found.Key);
+            _pinned.Add(hwnd);
+            Unmanage(hwnd, found.Key, "it is pinned to all desktops");
         }
     }
 
     /// <summary>Removes a window from its strip, puts it back at its original rect, and forgets it.</summary>
-    private void Unmanage(nint hwnd, StripKey key)
+    private void Unmanage(nint hwnd, StripKey key, string why)
     {
         _workspace.Remove(hwnd);
-        _pinned.Add(hwnd);
         if (_originals.Remove(hwnd, out var o) && _query.Exists(hwnd))
         {
             var target = RestoreTarget(o.Original, Monitors.All());
@@ -133,7 +133,7 @@ internal sealed partial class TilingController
         _names.Remove(hwnd);
         _snap.Forget(hwnd);
         RequestLayout(key);
-        Log.Info($"0x{hwnd:X} is pinned to all desktops; no longer managed.");
+        Log.Info($"0x{hwnd:X} is no longer managed: {why}.");
     }
 
     /// <summary>The registry's current desktop, falling back to the cache when it can't be read.</summary>

@@ -27,24 +27,69 @@ public static class Notices
             + "Pick different shortcuts in Settings › Shortcuts.");
     }
 
-    /// <summary>Shortcuts in settings.json that don't parse (each error names the action and the value).</summary>
-    public static Notice ShortcutsUnreadable(IReadOnlyList<string> errors)
+    /// <summary>
+    /// Shortcuts in settings.json that can't be used (<see cref="HotkeyParser.Unreadable"/>): named in plain words,
+    /// never with the parser's text.
+    /// </summary>
+    public static Notice ShortcutsUnreadable(IReadOnlyList<(string Name, string Value)> entries)
     {
-        if (errors.Count == 0) throw new ArgumentException("No errors.", nameof(errors));
-        var text = string.Join(" ", errors.Select(Sentence));
-        return errors.Count == 1
-            ? new("A shortcut in your settings can't be used", $"{text} Set it again in Settings › Shortcuts.")
-            : new($"{errors.Count} shortcuts in your settings can't be used", $"{text} Set them again in Settings › Shortcuts.");
+        if (entries.Count == 0) throw new ArgumentException("Nothing is unreadable.", nameof(entries));
+        if (entries.Count == 1)
+        {
+            var (name, value) = entries[0];
+            return Action(name) is { } action
+                ? new("A shortcut in your settings can't be used",
+                    $"“{ShortcutRules.FriendlyName(action)}” is set to “{value}”, which isn't a shortcut RibbonWin understands. "
+                    + "Set it again in Settings › Shortcuts.")
+                : new("A shortcut in your settings can't be used",
+                    $"Your settings have a shortcut for “{name}”, which isn't something RibbonWin does. "
+                    + "Use Reset all to defaults in Settings › Shortcuts to clear it.");
+        }
+        var names = entries.Select(e => "“" + (Action(e.Name) is { } a ? ShortcutRules.FriendlyName(a) : e.Name) + "”").ToList();
+        return new($"{entries.Count} shortcuts in your settings can't be used",
+            $"{JoinAnd(names)} aren't set to shortcuts RibbonWin understands. Set them again in Settings › Shortcuts.");
     }
 
+    /// <param name="error">An error from <see cref="SettingsStore.Load"/>; only its kind is shown, in plain words.</param>
     /// <param name="keepingPrevious">True on a reload (the previous settings stay); false at startup (defaults).</param>
     public static Notice SettingsUnreadable(string error, bool keepingPrevious) => new(
         "Your settings couldn't be read",
-        $"{Sentence(error)} RibbonWin is {(keepingPrevious ? "keeping your previous" : "using the default")} settings for now. "
+        $"{SettingsCause(error)} RibbonWin is {(keepingPrevious ? "keeping your previous" : "using the default")} settings for now. "
         + "Change them in Settings, or use Reset all settings in Settings › Help.");
+
+    public static Notice SettingsFileDidNotOpen(string path) =>
+        new("The settings file didn't open", $"Windows couldn't open it. You can open it yourself: {path}");
+
+    /// <param name="folder">The settings folder.</param>
+    public static Notice SettingsNotSaved(string folder) => new("Your change couldn't be saved",
+        $"It applies until RibbonWin quits. Check that you can write to {folder}, then change the setting again.");
 
     public static Notice StartWithWindowsFailed(string reason) =>
         new("Start with Windows didn't change", $"{Sentence(reason)} Try again in Settings.");
+
+    private static HotkeyAction? Action(string name) =>
+        Enum.TryParse<HotkeyAction>(name, ignoreCase: true, out var a) && Enum.IsDefined(a) ? a : null;
+
+    /// <summary>The SettingsStore error kinds: "Invalid 'field'..." (validation), could not write, could not read.</summary>
+    private static string SettingsCause(string error)
+    {
+        var field = System.Text.RegularExpressions.Regex.Match(error, @"^Invalid '(\w+)'");
+        if (field.Success)
+        {
+            return field.Groups[1].Value switch
+            {
+                "gap" => "The gap between windows in the settings file is out of range.",
+                "edgeSliver" => "The edge sliver in the settings file is out of range.",
+                "widthSteps" => "The widths for the resize shortcut in the settings file aren't valid.",
+                "defaultWidth" => "The new window width in the settings file is out of range.",
+                "gestureSensitivity" => "The slide distance in the settings file is out of range.",
+                _ => "A value in the settings file is out of range.",
+            };
+        }
+        return error.StartsWith("Could not write", StringComparison.Ordinal)
+            ? "The settings file couldn't be created."
+            : "The settings file has a mistake, or another app is holding it.";
+    }
 
     private static string Sentence(string s)
     {

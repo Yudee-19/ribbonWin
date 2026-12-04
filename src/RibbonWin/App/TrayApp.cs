@@ -27,6 +27,10 @@ internal sealed class TrayApp : ApplicationContext, IUiController
     private bool _disposed;
     /// <summary>The Windows-swipes reminder was shown this run (at startup or on the first skipped swipe).</summary>
     private bool _swipeNoticeShown;
+    /// <summary>A shortcut is being recorded in Settings: no hotkey is registered meanwhile.</summary>
+    private bool _hotkeysSuspended;
+    /// <summary>The registered actions when recording started: what "active" means while suspended.</summary>
+    private HashSet<HotkeyAction> _activeBeforeSuspend = [];
 
     /// <param name="settingsError">An error from loading settings at startup, shown as a notification.</param>
     /// <param name="onCrash">The UI-thread crash path; WPF dispatcher exceptions are routed to it.</param>
@@ -43,6 +47,7 @@ internal sealed class TrayApp : ApplicationContext, IUiController
         _hotkeys.Pressed += _controller.OnHotkey;
         _gestures.WindowsSwipesConflict += OnWindowsSwipesConflict;
         _controller.PausedChanged += OnPausedChanged;
+        _controller.CountsChanged += OnCountsChanged;
 
         _ui = new UiHost(this, onCrash);
         _tray = new TrayIcon(_ui.Theme, () =>
@@ -51,11 +56,15 @@ internal sealed class TrayApp : ApplicationContext, IUiController
         _tray.SettingsClicked += () => _ui.ShowSettings(null);
         _tray.PauseClicked += TogglePause;
         _tray.QuitClicked += Quit;
-        _notifier = new Notifier(_tray.ShowBalloon, _ui.WriteToastIcon(Path.GetDirectoryName(settingsPath) ?? "."));
+        _notifier = new Notifier(_tray.ShowBalloon, _ui.StartToastIcon(Path.GetDirectoryName(settingsPath) ?? "."));
         _instance.ShowSettingsRequested += () => _ui.ShowSettings(null);
 
-        if (settingsError is not null) _notifier.Show(Notices.SettingsUnreadable(settingsError, keepingPrevious: false));
-        RegisterHotkeys(settings);
+        if (settingsError is not null)
+        {
+            Log.Error($"Loading settings: {settingsError}");
+            _notifier.Show(Notices.SettingsUnreadable(settingsError, keepingPrevious: false));
+        }
+        NotifyHotkeyProblems(settings, RegisterHotkeys(settings));
         if (ShouldShowSwipeNotice(settings)) NotifySwipes();
     }
 
@@ -81,6 +90,9 @@ internal sealed class TrayApp : ApplicationContext, IUiController
     public int WindowCount => _controller.TiledWindowCount;
     public int MonitorCount => _controller.TiledMonitorCount;
     public event Action? PausedChanged;
+    public event Action? StatusChanged;
+    public event Action? SettingsChanged;
+    public Settings Settings => _settings;
 
     public void Resume() => _controller.Resume();
 
@@ -94,7 +106,7 @@ internal sealed class TrayApp : ApplicationContext, IUiController
 
     public string? ShortcutText(HotkeyAction action)
     {
-        if (!_hotkeys.Registered.Contains(action)) return null;
+        if (!IsShortcutActive(action)) return null;
         var text = _settings.Hotkeys.FirstOrDefault(h => string.Equals(h.Key, action.ToString(), StringComparison.OrdinalIgnoreCase)).Value;
         return text is not null && HotkeyParser.TryParse(text, out var key, out _) ? ShortcutRules.Display(key) : null;
     }
@@ -128,24 +140,61 @@ internal sealed class TrayApp : ApplicationContext, IUiController
         try
         {
             if (!File.Exists(_settingsPath)) SettingsStore.Load(_settingsPath, _settings); // writes the defaults
-            Process.Start(new ProcessStartInfo(_settingsPath) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(_settingsPath) { UseShellExecute = true })?.Dispose();
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
         {
             Log.Error($"Opening {_settingsPath} failed.", ex);
-            _notifier.Show(new Notice("The settings file didn't open", $"{ex.Message} You can open it yourself: {_settingsPath}"));
+            _notifier.Show(Notices.SettingsFileDidNotOpen(_settingsPath));
         }
     }
 
     public void ReloadSettings()
     {
         var (settings, error) = SettingsStore.Load(_settingsPath, _settings);
-        _settings = settings;
-        _controller.ApplySettings(settings);
-        _gestures.ApplySettings(settings);
-        if (error is not null) _notifier.Show(Notices.SettingsUnreadable(error, keepingPrevious: true));
-        RegisterHotkeys(settings);
+        if (error is not null)
+        {
+            Log.Error($"Reloading settings: {error}");
+            _notifier.Show(Notices.SettingsUnreadable(error, keepingPrevious: true));
+        }
+        NotifyHotkeyProblems(settings, Apply(settings));
     }
+
+    public IReadOnlyList<(HotkeyAction Action, Hotkey Key)> SaveSettings(Settings settings)
+    {
+        if (_disposed) return [];
+        try
+        {
+            SettingsStore.Save(_settingsPath, settings);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Error($"Saving {_settingsPath} failed.", ex);
+            _notifier.Show(Notices.SettingsNotSaved(Path.GetDirectoryName(_settingsPath) ?? _settingsPath));
+        }
+        // Settings shows taken shortcuts on its Shortcuts page, so no notification here.
+        return Apply(settings);
+    }
+
+    public bool IsShortcutActive(HotkeyAction action) =>
+        _hotkeysSuspended ? _activeBeforeSuspend.Contains(action) : _hotkeys.Registered.Contains(action);
+
+    public void SuspendHotkeys(bool suspended)
+    {
+        if (_disposed || _hotkeysSuspended == suspended) return;
+        if (suspended) _activeBeforeSuspend = [.. _hotkeys.Registered];
+        _hotkeysSuspended = suspended;
+        if (suspended) _hotkeys.UnregisterAll();
+        else RegisterHotkeys(_settings);
+    }
+
+    public ReadinessState GestureReadiness() => AppInfo.GestureReadiness();
+
+    public void OpenTouchpadSettings() => AppInfo.OpenTouchpadSettings();
+
+    public IReadOnlyList<AppWindow> AppWindows() => _controller.AppWindows();
+
+    public string DiagnosticInfo() => AppInfo.DiagnosticInfo(_settings);
 
     // ----
 
@@ -160,14 +209,16 @@ internal sealed class TrayApp : ApplicationContext, IUiController
     {
         if (disposing && !_disposed)
         {
+            // The UI first, while everything is live: closing Settings saves a change still waiting.
+            _ui.Dispose();
             _disposed = true;
             _controller.PausedChanged -= OnPausedChanged;
+            _controller.CountsChanged -= OnCountsChanged;
             _gestures.Dispose();
             _controller.Dispose();
             _hotkeys.Dispose();
             _desktops.Dispose();
             _instance.Dispose();
-            _ui.Dispose();
             _tray.Dispose();
         }
         base.Dispose(disposing);
@@ -177,14 +228,45 @@ internal sealed class TrayApp : ApplicationContext, IUiController
     {
         _tray.Refresh();
         PausedChanged?.Invoke();
+        StatusChanged?.Invoke();
     }
 
-    /// <summary>Registers the hotkeys and tells the user about any that can't be read or are taken.</summary>
-    private void RegisterHotkeys(Settings settings)
+    private void OnCountsChanged()
     {
-        var (ok, errors) = HotkeyParser.ParseAll(settings.Hotkeys);
-        var taken = _hotkeys.Register(ok);
-        if (errors.Count > 0) _notifier.Show(Notices.ShortcutsUnreadable(errors));
+        _tray.Refresh();
+        StatusChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// The one apply path, for a reload and for every change made in Settings: the tiler, gestures, then the hotkeys.
+    /// Returns the shortcuts Windows refused.
+    /// </summary>
+    private IReadOnlyList<(HotkeyAction Action, Hotkey Key)> Apply(Settings settings)
+    {
+        _settings = settings;
+        _controller.ApplySettings(settings);
+        _gestures.ApplySettings(settings);
+        var taken = RegisterHotkeys(settings);
+        SettingsChanged?.Invoke();
+        return taken;
+    }
+
+    /// <summary>Registers the hotkeys (none while suspended for recording). Returns the ones Windows refused.</summary>
+    private IReadOnlyList<(HotkeyAction Action, Hotkey Key)> RegisterHotkeys(Settings settings)
+    {
+        if (_hotkeysSuspended) return [];
+        return _hotkeys.Register(HotkeyParser.ParseAll(settings.Hotkeys).Ok);
+    }
+
+    /// <summary>Tells the user about shortcuts that can't be read or are taken (startup and reload).</summary>
+    private void NotifyHotkeyProblems(Settings settings, IReadOnlyList<(HotkeyAction Action, Hotkey Key)> taken)
+    {
+        var unreadable = HotkeyParser.Unreadable(settings.Hotkeys);
+        if (unreadable.Count > 0)
+        {
+            Log.Error("Unreadable shortcuts: " + string.Join("; ", HotkeyParser.ParseAll(settings.Hotkeys).Errors));
+            _notifier.Show(Notices.ShortcutsUnreadable(unreadable));
+        }
         if (taken.Count > 0) _notifier.Show(Notices.ShortcutsTaken(taken));
     }
 

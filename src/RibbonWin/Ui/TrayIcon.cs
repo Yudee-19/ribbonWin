@@ -25,6 +25,7 @@ internal sealed class TrayIcon : IDisposable
     private nint _iconHandle;
     private bool _paused;
     private bool _disposed;
+    private long _lastClickAt = long.MinValue / 2;
 
     public event Action? Clicked;
     public event Action? SettingsClicked;
@@ -45,12 +46,21 @@ internal sealed class TrayIcon : IDisposable
         _menu.Opening += (_, _) => { Refresh(); _pauseItem.Text = _paused ? "Resume" : "Pause"; };
 
         _icon = new NotifyIcon { ContextMenuStrip = _menu, Text = "RibbonWin" };
-        _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Clicked?.Invoke(); };
+        _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OnLeftClick(); };
         _icon.MouseMove += (_, _) => Refresh();
         _balloonTimer.Tick += (_, _) => ShowNextBalloon();
         _theme.Changed += Redraw;
         Refresh(force: true);
         _icon.Visible = true;
+    }
+
+    /// <summary>A double-click is one click: the second click within the system double-click time is ignored.</summary>
+    private void OnLeftClick()
+    {
+        long now = Environment.TickCount64;
+        bool second = now - _lastClickAt < SystemInformation.DoubleClickTime;
+        _lastClickAt = second ? long.MinValue / 2 : now;
+        if (!second) Clicked?.Invoke();
     }
 
     /// <summary>Re-reads the status: tooltip text, and the glyph if paused changed.</summary>

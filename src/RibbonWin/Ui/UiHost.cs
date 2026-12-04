@@ -1,4 +1,5 @@
 using System.Drawing.Imaging;
+using RibbonWin.Ui.Preferences;
 using RibbonWin.Win32;
 using Drawing = System.Drawing;
 using Wpf = System.Windows;
@@ -21,7 +22,8 @@ internal sealed class UiHost : IDisposable
     private readonly HashSet<Wpf.Window> _open = [];
     private TrayFlyout? _flyout;
     private long _flyoutClosedAt;
-    private SettingsPlaceholder? _settings;
+    private SettingsWindow? _settings;
+    private string? _toastIconPath;
     private bool _disposed;
 
     public Theme Theme { get; }
@@ -31,14 +33,16 @@ internal sealed class UiHost : IDisposable
 
     /// <param name="onCrash">The app's UI-thread crash path (restore windows, exit); WPF dispatcher exceptions go there.</param>
     /// <param name="preview">The flyout stays open when it loses focus, so it can be looked at.</param>
-    public UiHost(IUiController controller, Action<Exception> onCrash, bool preview = false)
+    /// <param name="forceLight"><c>--preview-ui --theme=</c> only: light or dark instead of following Windows.</param>
+    public UiHost(IUiController controller, Action<Exception> onCrash, bool preview = false, bool? forceLight = null)
     {
         _controller = controller;
         _preview = preview;
         var app = Wpf.Application.Current ?? new Wpf.Application();
         app.ShutdownMode = Wpf.ShutdownMode.OnExplicitShutdown;
+        AccentPalette.ForceLight = forceLight;
 #pragma warning disable WPF0001 // ThemeMode is marked experimental in .NET 9/10; it is the supported way to get Fluent.
-        app.ThemeMode = Wpf.ThemeMode.System;
+        app.ThemeMode = forceLight switch { true => Wpf.ThemeMode.Light, false => Wpf.ThemeMode.Dark, _ => Wpf.ThemeMode.System };
 #pragma warning restore WPF0001
         app.DispatcherUnhandledException += (_, e) =>
         {
@@ -46,6 +50,12 @@ internal sealed class UiHost : IDisposable
             onCrash(e.Exception);
         };
         Theme = new Theme(app.Resources);
+        // The Settings styles, app-wide: pages are built before they join a window, so their StaticResource lookups
+        // must find these in the application's resources.
+        app.Resources.MergedDictionaries.Add(new Wpf.ResourceDictionary
+        {
+            Source = new Uri("/RibbonWin;component/Ui/Controls/SettingsStyles.xaml", UriKind.Relative),
+        });
     }
 
     /// <summary>Opens the flyout, or closes it when it is open (a second click on the tray icon).</summary>
@@ -69,27 +79,53 @@ internal sealed class UiHost : IDisposable
     }
 
     /// <summary>
-    /// Opens (or brings forward) the Settings window at <paramref name="page"/> ("help" for Help; null for the first
-    /// page). The entry point for the tray, the flyout and a second launch. Task 3 puts the real window here.
+    /// Opens (or brings forward) the Settings window at <paramref name="page"/> (a <see cref="SettingsPage"/> name such
+    /// as "help", case-insensitive; null keeps the current page, Strip when new). The entry point for the tray, the
+    /// flyout and a second launch.
     /// </summary>
     public void ShowSettings(string? page)
     {
         if (_disposed) return;
         if (_settings is null)
         {
-            _settings = new SettingsPlaceholder(_controller, Theme);
+            _settings = new SettingsWindow(_controller, Theme, ShowWelcome);
             Track(_settings, () => _settings = null);
             _settings.Show();
         }
-        _settings.ShowPage(page);
+        if (page is not null && Enum.TryParse<SettingsPage>(page, ignoreCase: true, out var p)) _settings.ShowPage(p);
         if (_settings.WindowState == Wpf.WindowState.Minimized) _settings.WindowState = Wpf.WindowState.Normal;
         _settings.Activate();
     }
 
     /// <summary>
-    /// Writes the glyph in the accent as a PNG (the unpackaged toast icon). Returns its path, or null if it couldn't.
+    /// Opens the welcome tour (Help › Show the welcome tour again). Task 4 implements the tour; until then this returns
+    /// false and the caller says it isn't available yet.
     /// </summary>
-    public string? WriteToastIcon(string dataDir)
+    public bool ShowWelcome()
+    {
+        Log.Info("Welcome tour requested (not built yet).");
+        return false;
+    }
+
+    /// <summary>
+    /// The unpackaged toast icon: the glyph in the accent as a PNG, rewritten whenever the accent changes. Returns its
+    /// path, or null when packaged (the package logo is used) or if it couldn't be written.
+    /// </summary>
+    public string? StartToastIcon(string dataDir)
+    {
+        if (Toasts.IsPackaged()) return null;
+        _toastIconPath = WriteToastIcon(dataDir);
+        if (_toastIconPath is not null) Theme.Changed += RewriteToastIcon;
+        return _toastIconPath;
+    }
+
+    private void RewriteToastIcon()
+    {
+        if (_disposed || _toastIconPath is null) return;
+        WriteToastIcon(Path.GetDirectoryName(_toastIconPath)!);
+    }
+
+    private string? WriteToastIcon(string dataDir)
     {
         try
         {
@@ -111,6 +147,7 @@ internal sealed class UiHost : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        Theme.Changed -= RewriteToastIcon;
         foreach (var w in _open.ToList()) w.Close();
         Theme.Dispose();
     }

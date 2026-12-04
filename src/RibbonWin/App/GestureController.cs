@@ -24,6 +24,11 @@ internal sealed class GestureController : IDisposable
     private const double WheelReleaseMs = 150;
     /// <summary>After our Win+D, the foreground changes it causes (the desktop, a stray window) aren't "the user activated a window".</summary>
     private const long ShowDesktopQuietMs = 500;
+    /// <summary>
+    /// A touch slide with no touchpad frame at all for this long lost its lift (e.g. the secure desktop took input):
+    /// settle it. Precision Touchpads keep reporting while fingers rest, so this is silence, not stillness.
+    /// </summary>
+    private const double TouchSilenceMs = 1000;
 
     private enum Mode { Idle, Dragging, Settling }
 
@@ -32,7 +37,7 @@ internal sealed class GestureController : IDisposable
     private readonly TouchpadReader _reader = new();
     private readonly WinFormsTimer _timer = new() { Interval = TickMs };
     private readonly Stopwatch _clock = Stopwatch.StartNew();
-    private readonly VerticalSwipe _vertical = new();
+    private VerticalSwipe _vertical = new();
     private GestureRecognizer _recognizer = new();
     private WheelHook? _wheel;
     private Settings _settings;
@@ -41,7 +46,7 @@ internal sealed class GestureController : IDisposable
     private Mode _mode = Mode.Idle;
     private SlideSession? _session;
     private bool _fromWheel;
-    private double _offset, _applied, _lastWheelMs;
+    private double _offset, _applied, _lastWheelMs, _lastFrameMs;
     private double _settleFrom, _settleTo, _settleStartMs;
     private int _settleFocus = -1;
     private long _ignoreActivationUntil;
@@ -91,6 +96,7 @@ internal sealed class GestureController : IDisposable
         if (active)
         {
             _recognizer = new GestureRecognizer(); // no half-finished gesture from before a pause
+            _vertical = new VerticalSwipe(); // a down before the pause says nothing about the desktop now
             bool touchpad = _reader.Start();
             _wheel = new WheelHook(_context) { Enabled = true };
             _wheel.Scrolled += OnScrolled;
@@ -111,6 +117,7 @@ internal sealed class GestureController : IDisposable
     private void OnFrame(TouchFrame frame)
     {
         if (!_active) return;
+        _lastFrameMs = Now;
         foreach (var e in _recognizer.Feed(frame))
         {
             switch (e)
@@ -130,8 +137,11 @@ internal sealed class GestureController : IDisposable
                     else KeySender.WinTab();
                     break;
                 case SwipedDown:
-                    _vertical.OnDown();
-                    _ignoreActivationUntil = Environment.TickCount64 + ShowDesktopQuietMs;
+                    // Either way it's Win+D; only showing the desktop starts the quiet period (a second down that
+                    // brings the windows back clears it, so the restored window's activation counts as usual).
+                    _ignoreActivationUntil = _vertical.OnDown() == VerticalAction.ShowDesktop
+                        ? Environment.TickCount64 + ShowDesktopQuietMs
+                        : 0;
                     KeySender.WinD();
                     break;
             }
@@ -155,11 +165,13 @@ internal sealed class GestureController : IDisposable
     // ---- Slide ----
 
     /// <summary>
-    /// Starts dragging. During a settle (or a slide from the other source) it carries on from the current offset of the
-    /// same strip; otherwise it asks the tiler for the strip under the cursor.
+    /// Starts dragging. During a settle (or a slide from the other source) of the strip under the cursor it carries on
+    /// from the current offset; a slide of another strip (pointer moved to another monitor, desktop switched) is
+    /// finished at its target first. Otherwise it asks the tiler for the strip under the cursor.
     /// </summary>
     private bool StartSlide(bool fromWheel)
     {
+        if (_session is { } old && _mode != Mode.Idle && _tiler.IsElsewhere(old)) FinishNow();
         if (_session is null || _mode == Mode.Idle)
         {
             if (!_tiler.BeginSlide(out var session)) return false;
@@ -200,6 +212,12 @@ internal sealed class GestureController : IDisposable
         }
         double now = Now;
         if (_mode == Mode.Dragging && _fromWheel && now - _lastWheelMs > WheelReleaseMs) Release(0);
+        if (_mode == Mode.Dragging && !_fromWheel && now - _lastFrameMs > TouchSilenceMs)
+        {
+            Log.Info("Touchpad went silent mid-slide; settling.");
+            _recognizer = new GestureRecognizer(); // its slide never ended: the next touch starts fresh
+            Release(0);
+        }
 
         bool done = false;
         if (_mode == Mode.Settling)
@@ -224,6 +242,15 @@ internal sealed class GestureController : IDisposable
             Reset();
             _tiler.EndSlide(s, _settleTo, _settleFocus);
         }
+    }
+
+    /// <summary>Ends the slide in progress at its settle target right away (no animation).</summary>
+    private void FinishNow()
+    {
+        if (_session is not { } s) return;
+        if (_mode == Mode.Dragging) Release(0);
+        Reset();
+        _tiler.EndSlide(s, _settleTo, _settleFocus);
     }
 
     /// <summary>Drops a slide in progress without settling (gestures turned off or paused).</summary>

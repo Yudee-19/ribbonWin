@@ -11,10 +11,12 @@ public static class Carousel
     /// <summary>
     /// Where a released scroll settles: the column start nearest <paramref name="offset"/> (<paramref name="columnXs"/> are the true strip-space x's), one more column along the
     /// motion on a flick (positive velocity grows the offset). FocusIndex is the column whose center is nearest the
-    /// screen center at the target, or -1 for an empty strip.
+    /// screen center at the target among the columns fully visible there (with <paramref name="gap"/> on both sides,
+    /// so focusing it doesn't make the normal layout scroll); if none is, among all columns. -1 for an empty strip.
     /// </summary>
     public static (double Offset, int FocusIndex) SettleTarget(IReadOnlyList<int> columnStarts,
-        IReadOnlyList<int> columnXs, IReadOnlyList<int> columnWidths, int workWidth, double offset, double velocityPxPerSec, int maxScroll)
+        IReadOnlyList<int> columnXs, IReadOnlyList<int> columnWidths, int workWidth, double offset, double velocityPxPerSec, int maxScroll,
+        int gap = 0)
     {
         int n = columnStarts.Count;
         if (n == 0) return (0, -1);
@@ -35,16 +37,29 @@ public static class Carousel
         }
 
         double target = Clamp(columnStarts[idx], maxScroll);
+        int focus = NearestCenter(columnXs, columnWidths, workWidth, target, gap, fullyVisibleOnly: true);
+        if (focus < 0) focus = NearestCenter(columnXs, columnWidths, workWidth, target, gap, fullyVisibleOnly: false);
+        return (target, focus);
+    }
+
+    /// <summary>
+    /// The column whose center is nearest the screen center at <paramref name="target"/>; with
+    /// <paramref name="fullyVisibleOnly"/>, only among columns fully on screen including their gaps (what
+    /// <see cref="Layout.Compute"/> keeps without scrolling), else -1. Ties go to the lower index.
+    /// </summary>
+    private static int NearestCenter(IReadOnlyList<int> xs, IReadOnlyList<int> widths, int workWidth, double target,
+        int gap, bool fullyVisibleOnly)
+    {
         double center = workWidth / 2.0;
-        int focus = 0;
+        int focus = -1;
         double best = double.MaxValue;
-        for (int i = 0; i < n; i++)
+        for (int i = 0; i < xs.Count; i++)
         {
-            double c = columnXs[i] + columnWidths[i] / 2.0 - target;
-            double d = Math.Abs(c - center);
+            if (fullyVisibleOnly && (xs[i] - gap < target || xs[i] + widths[i] + gap > target + workWidth)) continue;
+            double d = Math.Abs(xs[i] + widths[i] / 2.0 - target - center);
             if (d < best) { best = d; focus = i; }
         }
-        return (target, focus);
+        return focus;
     }
 
     /// <summary>Ease-out cubic.</summary>

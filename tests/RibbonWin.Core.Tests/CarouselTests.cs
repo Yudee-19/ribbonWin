@@ -86,4 +86,50 @@ public class CarouselTests
 
     [Fact]
     public void Clamp_NaN_IsZero() => Assert.Equal(0, Carousel.Clamp(double.NaN, 500));
+
+    private static readonly Rect Work = new(0, 0, 1920, 1080);
+    private static readonly LayoutSettings Gap8 = new(8, 12);
+
+    /// <summary>Settles a strip of these widths at <paramref name="offset"/> (no flick), then lays it out normally at that focus.</summary>
+    private static (double Target, int Focus, int ScrollAfterCompute) SettleAndCompute(double offset, params double[] widths)
+    {
+        var strip = new Strip();
+        for (int i = 0; i < widths.Length; i++) strip.Append(new Column(i + 1, widths[i]), focus: i == 0);
+        var px = strip.Columns.Select(c => WidthSteps.ColumnPixelWidth(c.Width, Work.Width, Gap8.Gap)).ToList();
+        var (target, focus) = Carousel.SettleTarget(Layout.ColumnStarts(strip, Work, Gap8), Layout.ColumnXs(strip, Work, Gap8),
+            px, Work.Width, offset, 0, Layout.MaxScroll(strip, Work, Gap8), Gap8.Gap);
+        strip.ScrollOffset = (int)target;
+        strip.Focus(strip.Columns[focus].Hwnd);
+        Layout.Compute(strip, Work, Gap8);
+        return (target, focus, strip.ScrollOffset);
+    }
+
+    [Fact]
+    public void Focus_OnlyAmongFullyVisible_EndOfStripStaysReachable()
+    {
+        // [1.0, 1/3]: widths 1904 / 629, MaxScroll 637. At 637 column 0's center is as near the screen center as
+        // column 1's, but only column 1 is fully visible; focusing column 0 would snap the strip back to 0.
+        var (target, focus, after) = SettleAndCompute(637, 1.0, 1.0 / 3);
+        Assert.Equal(637, target);
+        Assert.Equal(1, focus);
+        Assert.Equal(637, after);
+    }
+
+    [Fact]
+    public void Focus_OnlyAmongFullyVisible_NoJumpPastNarrowColumn()
+    {
+        // [1.0, 1/3, 1.0]: settling on the 1/3 column (start 1912) must focus it, not the partly visible column 2.
+        var (target, focus, after) = SettleAndCompute(1912, 1.0, 1.0 / 3, 1.0);
+        Assert.Equal(1912, target);
+        Assert.Equal(1, focus);
+        Assert.Equal(1912, after);
+    }
+
+    [Fact]
+    public void Focus_NoneFullyVisible_FallsBackToNearestCenter()
+    {
+        // One column wider than the work area: never fully visible, still focused.
+        var (_, f) = Carousel.SettleTarget([0, 1000], [8, 3016], [3000, 1000], 1920, 0, 0, 2104, 8);
+        Assert.Equal(0, f);
+    }
 }

@@ -33,4 +33,24 @@ public class VerticalSwipeTests
         v.OnUp();
         Assert.Equal(VerticalAction.TaskView, v.OnUp());
     }
+
+    [Fact]
+    public void Down_Down_RestoresWindows_ThenUpIsTaskView()
+    {
+        // Win+D toggles: the second down brings the windows back, so the next up must not send Win+D again.
+        var v = new VerticalSwipe();
+        Assert.Equal(VerticalAction.ShowDesktop, v.OnDown());
+        Assert.Equal(VerticalAction.RestoreWindows, v.OnDown());
+        Assert.Equal(VerticalAction.TaskView, v.OnUp());
+    }
+
+    [Fact]
+    public void Down_Down_Down_ShowsDesktopAgain()
+    {
+        var v = new VerticalSwipe();
+        v.OnDown();
+        v.OnDown();
+        Assert.Equal(VerticalAction.ShowDesktop, v.OnDown());
+        Assert.Equal(VerticalAction.RestoreWindows, v.OnUp());
+    }
 }

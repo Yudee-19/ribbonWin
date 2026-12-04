@@ -16,6 +16,7 @@ internal sealed class TrayApp : ApplicationContext
         + "Touchpad → Three-finger gestures → Swipes: Nothing) so RibbonWin can use them.";
 
     private readonly string _settingsPath;
+    private readonly SynchronizationContext _context;
     private readonly VirtualDesktops _desktops;
     private readonly TilingController _controller;
     private readonly GestureController _gestures;
@@ -33,11 +34,11 @@ internal sealed class TrayApp : ApplicationContext
         _settings = settings;
         _settingsPath = settingsPath;
         // Requires the UI thread's WindowsFormsSynchronizationContext (installed in Program.Main).
-        var context = SynchronizationContext.Current
+        _context = SynchronizationContext.Current
             ?? throw new InvalidOperationException("TrayApp must be created on the UI thread.");
-        _desktops = new VirtualDesktops(context);
+        _desktops = new VirtualDesktops(_context);
         _controller = new TilingController(settings, _desktops, statePath);
-        _gestures = new GestureController(_controller, settings, context);
+        _gestures = new GestureController(_controller, settings, _context);
         _hotkeys.Pressed += _controller.OnHotkey;
 
         _pauseItem = new ToolStripMenuItem("Pause", null, (_, _) => TogglePause());
@@ -72,7 +73,7 @@ internal sealed class TrayApp : ApplicationContext
     public void Start()
     {
         _controller.Start();
-        SynchronizationContext.Current?.Post(_ => { if (!_disposed) _gestures.Start(); }, null);
+        _context.Post(_ => { if (!_disposed) _gestures.Start(); }, null);
     }
 
     public void RestoreAll() => _controller.RestoreAll();

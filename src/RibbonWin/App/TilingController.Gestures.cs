@@ -71,10 +71,12 @@ internal sealed partial class TilingController
         if (!IsLive(s, out var strip)) return (Carousel.Clamp(offset, s.MaxScroll), -1);
         s.MaxScroll = Layout.MaxScroll(strip, s.WorkArea, _layout);
         s.SettleColumns = strip.Columns.Select(c => c.Hwnd).ToList();
-        var widths = strip.Columns.Select(c => WidthSteps.ColumnPixelWidth(c.Width, s.WorkWidth, _settings.Gap)).ToList();
-        return Carousel.SettleTarget(Layout.ColumnStarts(strip, s.WorkArea, _layout), Layout.ColumnXs(strip, s.WorkArea, _layout),
-            widths, s.WorkWidth, offset, velocityPxPerSec, s.MaxScroll);
+        return Settle(strip, s, offset, velocityPxPerSec, s.MaxScroll);
     }
+
+    /// <summary>True if a new gesture now would pick another strip (pointer on another monitor, or another desktop).</summary>
+    public bool IsElsewhere(SlideSession s) =>
+        s.Key != new StripKey(_currentDesktop, Monitors.UnderCursor().DevicePath);
 
     /// <summary>
     /// Ends the slide: the strip keeps <paramref name="offset"/>, the column picked by <see cref="SettleTarget"/> is focused
@@ -92,12 +94,7 @@ internal sealed partial class TilingController
             strip.ScrollOffset = (int)Math.Round(Carousel.Clamp(offset, max), MidpointRounding.AwayFromZero);
             nint target = focusIndex >= 0 && focusIndex < s.SettleColumns.Count ? s.SettleColumns[focusIndex] : 0;
             if (strip.IndexOf(target) < 0) // gone since the release: the column nearest the center now
-            {
-                var widths = strip.Columns.Select(c => WidthSteps.ColumnPixelWidth(c.Width, s.WorkWidth, _settings.Gap)).ToList();
-                int i = Carousel.SettleTarget(Layout.ColumnStarts(strip, s.WorkArea, _layout),
-                    Layout.ColumnXs(strip, s.WorkArea, _layout), widths, s.WorkWidth, strip.ScrollOffset, 0, max).FocusIndex;
-                target = strip.Columns[Math.Max(0, i)].Hwnd;
-            }
+                target = strip.Columns[Math.Max(0, Settle(strip, s, strip.ScrollOffset, 0, max).FocusIndex)].Hwnd;
             strip.Focus(target);
             if (!_query.IsMinimized(target) && !_query.IsHung(target)) _mover.Activate(target);
         }
@@ -110,6 +107,14 @@ internal sealed partial class TilingController
         if (_slide != s) return;
         _slide = null;
         if (!Paused) RequestLayout(s.Key);
+    }
+
+    /// <summary><see cref="Carousel.SettleTarget"/> for this strip; focus only goes to a column the normal layout keeps in place.</summary>
+    private (double Offset, int FocusIndex) Settle(Strip strip, SlideSession s, double offset, double velocity, int max)
+    {
+        var widths = strip.Columns.Select(c => WidthSteps.ColumnPixelWidth(c.Width, s.WorkWidth, _settings.Gap)).ToList();
+        return Carousel.SettleTarget(Layout.ColumnStarts(strip, s.WorkArea, _layout), Layout.ColumnXs(strip, s.WorkArea, _layout),
+            widths, s.WorkWidth, offset, velocity, max, _settings.Gap);
     }
 
     /// <summary>True while a (non-stale) slide owns this strip: its normal layouts, Snap detection and drag reordering wait.</summary>

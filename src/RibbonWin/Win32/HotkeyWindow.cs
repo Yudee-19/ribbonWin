@@ -17,11 +17,11 @@ internal sealed class HotkeyWindow : NativeWindow, IDisposable
 
     public HotkeyWindow() => CreateHandle(new CreateParams { Parent = HWND_MESSAGE });
 
-    /// <summary>Replaces any previous registration. Returns one message per hotkey that could not be registered.</summary>
-    public IReadOnlyList<string> Register(Dictionary<HotkeyAction, Hotkey> map)
+    /// <summary>Replaces any previous registration. Returns the hotkeys Windows refused (another app holds them).</summary>
+    public IReadOnlyList<(HotkeyAction Action, Hotkey Key)> Register(Dictionary<HotkeyAction, Hotkey> map)
     {
         UnregisterAll();
-        var conflicts = new List<string>();
+        var conflicts = new List<(HotkeyAction, Hotkey)>();
         foreach (var (action, hotkey) in map)
         {
             int id = 1 + (int)action;
@@ -31,7 +31,7 @@ internal sealed class HotkeyWindow : NativeWindow, IDisposable
                 _actions.Add(action);
             }
             else
-                conflicts.Add($"{Describe(hotkey)} ({action}) could not be registered; another app is probably using it.");
+                conflicts.Add((action, hotkey));
         }
         return conflicts;
     }
@@ -59,16 +59,5 @@ internal sealed class HotkeyWindow : NativeWindow, IDisposable
             return;
         }
         base.WndProc(ref m);
-    }
-
-    private static string Describe(Hotkey hotkey)
-    {
-        var parts = new List<string>();
-        if (hotkey.Modifiers.HasFlag(KeyModifiers.Ctrl)) parts.Add("Ctrl");
-        if (hotkey.Modifiers.HasFlag(KeyModifiers.Alt)) parts.Add("Alt");
-        if (hotkey.Modifiers.HasFlag(KeyModifiers.Shift)) parts.Add("Shift");
-        if (hotkey.Modifiers.HasFlag(KeyModifiers.Win)) parts.Add("Win");
-        parts.Add(((Keys)hotkey.VirtualKey).ToString());
-        return string.Join("+", parts);
     }
 }

@@ -1,6 +1,7 @@
 using Microsoft.Win32;
 using RibbonWin.App;
 using RibbonWin.Core;
+using RibbonWin.Ui;
 using RibbonWin.Win32;
 
 namespace RibbonWin;
@@ -25,10 +26,18 @@ internal static class Program
             return;
         }
 
+        if (args.Contains("--preview-ui", StringComparer.OrdinalIgnoreCase))
+        {
+            // Against a fake controller: no mutex, no tiler, no hooks, no hotkeys, no tray icon.
+            PreviewUi.Run();
+            return;
+        }
+
         using var mutex = new Mutex(true, @"Local\RibbonWin.SingleInstance", out var firstInstance);
         if (!firstInstance)
         {
-            TrayApp.ShowOnce("RibbonWin", "RibbonWin is already running.");
+            // Decision 4: a second launch opens Settings in the running instance.
+            if (!SingleInstance.SignalFirstInstance()) Log.Info("Second launch: the running instance did not answer.");
             return;
         }
 
@@ -41,12 +50,14 @@ internal static class Program
         var (settings, settingsError) = SettingsStore.Load(Path.Combine(dataDir, "settings.json"), Settings.Defaults);
 
         TrayApp? app = null;
-        Application.ThreadException += (_, e) =>
+        // WinForms callbacks report here; WPF's dispatcher (UiHost) reports to the same handler.
+        void OnUiThreadCrash(Exception ex)
         {
-            Log.Error("Unhandled exception on the UI thread; restoring windows and exiting.", e.Exception);
+            Log.Error("Unhandled exception on the UI thread; restoring windows and exiting.", ex);
             app?.Pause();
             Application.Exit();
-        };
+        }
+        Application.ThreadException += (_, e) => OnUiThreadCrash(e.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
             Log.Error("Unhandled exception; restoring windows.", e.ExceptionObject as Exception);
@@ -57,7 +68,8 @@ internal static class Program
         Application.ApplicationExit += (_, _) => app?.RestoreAll();
 
         Log.Info("Starting.");
-        app = new TrayApp(settings, Path.Combine(dataDir, "settings.json"), Path.Combine(dataDir, "state.json"), settingsError);
+        app = new TrayApp(settings, Path.Combine(dataDir, "settings.json"), Path.Combine(dataDir, "state.json"), settingsError,
+            OnUiThreadCrash);
         try
         {
             app.Start();

@@ -16,6 +16,8 @@ internal sealed partial class TilingController : IDisposable
     private const int SaveDelayMs = 500;
     private const long SnapQuietMs = 150;
     private const int SnapThresholdPx = 20;
+    /// <summary>As <see cref="WindowQuery"/> names processes: the image file name without extension.</summary>
+    private static readonly string OwnProcessName = Path.GetFileNameWithoutExtension(Environment.ProcessPath) ?? "RibbonWin";
 
     private readonly VirtualDesktops _desktops;
     private readonly WindowQuery _query;
@@ -39,6 +41,12 @@ internal sealed partial class TilingController : IDisposable
     private Guid _currentDesktop;
 
     public bool Paused { get; private set; }
+
+    /// <summary>Windows in the current desktop's strips (for the status text).</summary>
+    public int TiledWindowCount => _workspace.KeysForDesktop(_currentDesktop).Sum(k => _workspace.Strips[k].Columns.Count);
+
+    /// <summary>Monitors with at least one tiled window on the current desktop.</summary>
+    public int TiledMonitorCount => _workspace.KeysForDesktop(_currentDesktop).Count(k => _workspace.Strips[k].Columns.Count > 0);
 
     public TilingController(Settings settings, VirtualDesktops desktops, string statePath)
     {
@@ -216,7 +224,8 @@ internal sealed partial class TilingController : IDisposable
     private void UseSettings(Settings s)
     {
         _settings = s;
-        _ignore = new IgnoreList(s.Ignore);
+        // RibbonWin's own windows (Settings, the flyout) are never tiled.
+        _ignore = new IgnoreList([.. s.Ignore, OwnProcessName]);
         _layout = new LayoutSettings(s.Gap, s.EdgeSliver);
     }
 

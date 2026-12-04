@@ -1,0 +1,105 @@
+<Window x:Class="RibbonWin.Ui.TrayFlyout" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="RibbonWin" Width="340" SizeToContent="Height"
+        WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
+        WindowStartupLocation="Manual" Left="-10000" Top="-10000"
+        AutomationProperties.Name="RibbonWin">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="0" GlassFrameThickness="-1" ResizeBorderThickness="0"
+                      CornerRadius="0" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+    <Window.Resources>
+        <Style x:Key="ShapeButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Height" Value="36" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Padding" Value="4" />
+            <Setter Property="Margin" Value="3,0" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+            <Setter Property="RenderTransform">
+                <Setter.Value>
+                    <ScaleTransform />
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="LinkButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Margin" Value="3" />
+        </Style>
+    </Window.Resources>
+
+    <Border x:Name="Root" Padding="14" BorderThickness="1" BorderBrush="{DynamicResource SurfaceStrokeColorFlyoutBrush}">
+        <Border.RenderTransform>
+            <TranslateTransform x:Name="RootShift" />
+        </Border.RenderTransform>
+        <StackPanel>
+            <!-- Head: the glyph, the app name and the status. -->
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                <Grid Width="20" Height="20" Margin="0,0,10,0" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition />
+                        <ColumnDefinition Width="2" />
+                        <ColumnDefinition />
+                        <ColumnDefinition Width="2" />
+                        <ColumnDefinition />
+                    </Grid.ColumnDefinitions>
+                    <Rectangle Grid.Column="0" RadiusX="1" RadiusY="1" Fill="{DynamicResource RwAccentBrush}" />
+                    <Rectangle Grid.Column="2" RadiusX="1" RadiusY="1" Fill="{DynamicResource RwAccentBrush}" Opacity="0.75" />
+                    <Rectangle Grid.Column="4" RadiusX="1" RadiusY="1" Fill="{DynamicResource RwAccentBrush}" Opacity="0.5" />
+                </Grid>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="RibbonWin" FontSize="14" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                    <TextBlock x:Name="Subtitle" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- The big toggle: accent when tiling, neutral when paused. The accent layer fades between them. -->
+            <Button x:Name="Toggle" Click="OnToggle" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                    Cursor="Hand">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border CornerRadius="6" BorderThickness="1"
+                                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" />
+                            <Border x:Name="AccentLayer" CornerRadius="6" Background="{DynamicResource RwAccentBrush}" />
+                            <Border x:Name="Hover" CornerRadius="6" Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                                    Opacity="0" />
+                            <ContentPresenter Margin="12" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Hover" Property="Opacity" Value="1" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+                <StackPanel Orientation="Horizontal">
+                    <Path x:Name="ToggleIcon" Width="20" Height="20" Stretch="None" StrokeThickness="1.6"
+                          Stroke="{Binding Foreground, ElementName=ToggleTitle}" Fill="{x:Null}"
+                          Data="M7,5 L7,15 M13,5 L13,15" VerticalAlignment="Center" Margin="0,0,12,0" />
+                    <StackPanel>
+                        <TextBlock x:Name="ToggleTitle" FontSize="14" FontWeight="SemiBold" />
+                        <TextBlock x:Name="ToggleHint" FontSize="12" Opacity="0.85"
+                                   Foreground="{Binding Foreground, ElementName=ToggleTitle}" />
+                    </StackPanel>
+                </StackPanel>
+            </Button>
+
+            <TextBlock Text="Layouts" FontSize="12" Margin="0,14,0,6" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            <UniformGrid x:Name="Shapes" Columns="7" Rows="1" Margin="-3,0,-3,12" />
+
+            <UniformGrid Columns="2" Margin="-3">
+                <Button Style="{StaticResource LinkButton}" Content="Settings" Click="OnSettings" />
+                <Button Style="{StaticResource LinkButton}" Content="Help" Click="OnHelp" />
+                <Button Style="{StaticResource LinkButton}" Content="Back to the strip" Click="OnBackToStrip" />
+                <Button Style="{StaticResource LinkButton}" Content="Quit" Click="OnQuit" />
+            </UniformGrid>
+        </StackPanel>
+    </Border>
+</Window>

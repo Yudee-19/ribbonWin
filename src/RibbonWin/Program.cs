@@ -13,6 +13,12 @@ internal static class Program
         // First, so the process is PerMonitorV2 DPI-aware and every API reports physical pixels.
         ApplicationConfiguration.Initialize();
 
+        if (args.Contains("--diag-gestures", StringComparer.OrdinalIgnoreCase))
+        {
+            RunGestureDiagnostics();
+            return;
+        }
+
         if (args.Contains("--diag", StringComparer.OrdinalIgnoreCase))
         {
             RunDiagnostics();
@@ -67,8 +73,7 @@ internal static class Program
     /// <summary>`RibbonWin.exe --diag`: prints what the app sees to the parent console, then exits.</summary>
     private static void RunDiagnostics()
     {
-        if (Native.AttachConsole(Native.ATTACH_PARENT_PROCESS))
-            Console.SetOut(new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true });
+        AttachParentConsole();
 
         var settingsPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RibbonWin", "settings.json");
@@ -100,6 +105,58 @@ internal static class Program
                 $"0x{hwnd:X8}  {f.ProcessName}  [{f.ClassName}]  \"{query.Title(hwnd)}\"  " +
                 $"bounds={Format(query.VisibleBounds(hwnd))}  Cloak={f.Cloak}  desktop={f.DesktopId}  manageable={manageable}");
         }
+    }
+
+    /// <summary>
+    /// `RibbonWin.exe --diag-gestures`: for 15 s, prints the touchpad, each gesture event and contact-count changes.
+    /// Read-only: never moves windows, never sends keys, and installs no mouse hook.
+    /// </summary>
+    private static void RunGestureDiagnostics()
+    {
+        const int Seconds = 15;
+        AttachParentConsole();
+
+        Console.WriteLine("== Touchpads ==");
+        var pads = TouchpadReader.FindTouchpads();
+        if (pads.Count == 0) Console.WriteLine("No Precision Touchpad found.");
+        foreach (var pad in pads) Console.WriteLine(pad);
+        Console.WriteLine($"Windows' own three-finger swipes: {(KeySender.WindowsThreeFingerSwipesEnabled() ? "ON" : "off")}");
+        Console.WriteLine();
+
+        using var reader = new TouchpadReader();
+        if (!reader.Start())
+        {
+            Console.WriteLine("Touchpad raw input not started (no touchpad, or registration failed).");
+            return;
+        }
+        Console.WriteLine($"Listening for {Seconds} s. Use three fingers on the touchpad...");
+
+        var recognizer = new GestureRecognizer();
+        int lastContacts = -1;
+        reader.DeviceSeen += text => Console.WriteLine($"Touchpad device seen: {text}");
+        reader.Frame += f =>
+        {
+            if (f.Contacts != lastContacts)
+            {
+                Console.WriteLine($"{f.TimeMs,9:F1} ms  contacts={f.Contacts}  x={f.X:F3} y={f.Y:F3}");
+                lastContacts = f.Contacts;
+            }
+            foreach (var e in recognizer.Feed(f))
+                Console.WriteLine($"{f.TimeMs,9:F1} ms  {e}");
+        };
+
+        using var timer = new System.Windows.Forms.Timer { Interval = Seconds * 1000 };
+        timer.Tick += (_, _) => Application.ExitThread();
+        timer.Start();
+        Application.Run();
+        reader.Stop();
+        Console.WriteLine("Done.");
+    }
+
+    private static void AttachParentConsole()
+    {
+        if (Native.AttachConsole(Native.ATTACH_PARENT_PROCESS))
+            Console.SetOut(new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true });
     }
 
     private static string Format(Rect r) => $"({r.X},{r.Y} {r.Width}x{r.Height})";

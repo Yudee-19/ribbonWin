@@ -4,7 +4,7 @@ using System.Text;
 namespace RibbonWin.Win32;
 
 /// <summary>All P/Invoke declarations, constants and structs. 64-bit only.</summary>
-internal static class Native
+internal static unsafe class Native
 {
     // Window styles (GetWindowLongPtr indices and bits)
     public const int GWL_STYLE = -16;
@@ -42,7 +42,32 @@ internal static class Native
 
     // Keyboard
     public const byte VK_MENU = 0x12;
+    public const ushort VK_TAB = 0x09;
+    public const ushort VK_D = 0x44;
+    public const ushort VK_LWIN = 0x5B;
+    public const byte VK_UNASSIGNED = 0xFF; // injected so releasing Alt doesn't open the foreground app's menu bar
+    public const uint KEYEVENTF_EXTENDEDKEY = 0x0001;
     public const uint KEYEVENTF_KEYUP = 0x0002;
+    public const uint INPUT_KEYBOARD = 1;
+
+    // Raw input
+    public const int WM_INPUT = 0x00FF;
+    public const uint RIDEV_REMOVE = 0x00000001;
+    public const uint RIDEV_INPUTSINK = 0x00000100;
+    public const uint RID_INPUT = 0x10000003;
+    public const uint RIDI_PREPARSEDDATA = 0x20000005;
+    public const uint RIDI_DEVICENAME = 0x20000007;
+    public const uint RIDI_DEVICEINFO = 0x2000000b;
+    public const uint RIM_TYPEHID = 2;
+
+    // Low-level mouse hook
+    public const int WH_MOUSE_LL = 14;
+    public const int WM_MOUSEWHEEL = 0x020A;
+    public const int WM_MOUSEHWHEEL = 0x020E;
+
+    // hid.dll: report type 0 is HidP_Input
+    public const int HidP_Input = 0;
+    public const int HIDP_STATUS_SUCCESS = 0x00110000;
 
     // Registry change notification
     public const uint REG_NOTIFY_CHANGE_LAST_SET = 0x00000004;
@@ -115,6 +140,87 @@ internal static class Native
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
         public string DeviceKey;
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RAWINPUTDEVICE
+    {
+        public ushort usUsagePage, usUsage;
+        public uint dwFlags;
+        public nint hwndTarget;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RAWINPUTDEVICELIST
+    {
+        public nint hDevice;
+        public uint dwType;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RAWINPUTHEADER
+    {
+        public uint dwType, dwSize;
+        public nint hDevice, wParam;
+    }
+
+    /// <summary>RID_DEVICE_INFO with the HID arm of the union (the largest arm is 24 bytes).</summary>
+    [StructLayout(LayoutKind.Explicit, Size = 32)]
+    public struct RID_DEVICE_INFO
+    {
+        [FieldOffset(0)] public uint cbSize;
+        [FieldOffset(4)] public uint dwType;
+        [FieldOffset(8)] public uint hidVendorId;
+        [FieldOffset(12)] public uint hidProductId;
+        [FieldOffset(16)] public uint hidVersion;
+        [FieldOffset(20)] public ushort hidUsagePage;
+        [FieldOffset(22)] public ushort hidUsage;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct HIDP_CAPS
+    {
+        public ushort Usage, UsagePage, InputReportByteLength, OutputReportByteLength, FeatureReportByteLength;
+        public fixed ushort Reserved[17];
+        public ushort NumberLinkCollectionNodes, NumberInputButtonCaps, NumberInputValueCaps, NumberInputDataIndices,
+            NumberOutputButtonCaps, NumberOutputValueCaps, NumberOutputDataIndices,
+            NumberFeatureButtonCaps, NumberFeatureValueCaps, NumberFeatureDataIndices;
+    }
+
+    /// <summary>HIDP_VALUE_CAPS, only the fields we read (64-bit layout, 72 bytes).</summary>
+    [StructLayout(LayoutKind.Explicit, Size = 72)]
+    public struct HIDP_VALUE_CAPS
+    {
+        [FieldOffset(0)] public ushort UsagePage;
+        [FieldOffset(2)] public byte ReportID;
+        [FieldOffset(6)] public ushort LinkCollection;
+        [FieldOffset(12)] public byte IsRange;
+        [FieldOffset(40)] public int LogicalMin;
+        [FieldOffset(44)] public int LogicalMax;
+        [FieldOffset(56)] public ushort UsageMinOrUsage;
+        [FieldOffset(58)] public ushort UsageMax;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MSLLHOOKSTRUCT
+    {
+        public POINT pt;
+        public uint mouseData, flags, time;
+        public nint dwExtraInfo;
+    }
+
+    /// <summary>INPUT with the KEYBDINPUT arm (64-bit: the union starts at 8 and MOUSEINPUT makes it 32 bytes).</summary>
+    [StructLayout(LayoutKind.Explicit, Size = 40)]
+    public struct INPUT
+    {
+        [FieldOffset(0)] public uint type;
+        [FieldOffset(8)] public ushort wVk;
+        [FieldOffset(10)] public ushort wScan;
+        [FieldOffset(12)] public uint dwFlags;
+        [FieldOffset(16)] public uint time;
+        [FieldOffset(24)] public nint dwExtraInfo;
+    }
+
+    public delegate nint LowLevelMouseProc(int nCode, nint wParam, nint lParam);
 
     public delegate bool EnumWindowsProc(nint hwnd, nint lParam);
     public delegate bool MonitorEnumProc(nint hMonitor, nint hdc, ref RECT rect, nint lParam);
@@ -220,6 +326,30 @@ internal static class Native
     [DllImport("user32.dll")]
     public static extern void keybd_event(byte vk, byte scan, uint flags, nint extraInfo);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern uint SendInput(uint count, INPUT[] inputs, int size);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool RegisterRawInputDevices(RAWINPUTDEVICE[] devices, uint count, uint size);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern uint GetRawInputDeviceList(RAWINPUTDEVICELIST* list, ref uint count, uint size);
+
+    [DllImport("user32.dll", EntryPoint = "GetRawInputDeviceInfoW", SetLastError = true)]
+    public static extern uint GetRawInputDeviceInfo(nint hDevice, uint command, void* data, ref uint size);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern uint GetRawInputData(nint hRawInput, uint command, void* data, ref uint size, uint headerSize);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern nint SetWindowsHookEx(int idHook, LowLevelMouseProc callback, nint hMod, uint threadId);
+
+    [DllImport("user32.dll")]
+    public static extern bool UnhookWindowsHookEx(nint hook);
+
+    [DllImport("user32.dll")]
+    public static extern nint CallNextHookEx(nint hook, int code, nint wParam, nint lParam);
+
     [DllImport("user32.dll")]
     public static extern bool EnumDisplayMonitors(nint hdc, nint clip, MonitorEnumProc callback, nint lParam);
 
@@ -255,6 +385,9 @@ internal static class Native
     [DllImport("kernel32.dll")]
     public static extern bool AttachConsole(int processId);
 
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    public static extern nint GetModuleHandle(string? moduleName);
+
     // advapi32
     [DllImport("advapi32.dll", SetLastError = true)]
     public static extern bool OpenProcessToken(nint process, uint access, out nint token);
@@ -264,4 +397,19 @@ internal static class Native
 
     [DllImport("advapi32.dll")]
     public static extern int RegNotifyChangeKeyValue(nint hKey, bool watchSubtree, uint filter, nint hEvent, bool asynchronous);
+
+    // hid.dll
+    [DllImport("hid.dll")]
+    public static extern int HidP_GetCaps(nint preparsed, out HIDP_CAPS caps);
+
+    [DllImport("hid.dll")]
+    public static extern int HidP_GetValueCaps(int reportType, [Out] HIDP_VALUE_CAPS[] caps, ref ushort length, nint preparsed);
+
+    [DllImport("hid.dll")]
+    public static extern int HidP_GetUsageValue(int reportType, ushort usagePage, ushort linkCollection, ushort usage,
+        out uint value, nint preparsed, byte* report, uint reportLength);
+
+    [DllImport("hid.dll")]
+    public static extern int HidP_GetUsages(int reportType, ushort usagePage, ushort linkCollection, ushort* usageList,
+        ref uint usageLength, nint preparsed, byte* report, uint reportLength);
 }

@@ -59,6 +59,42 @@ public static class ShortcutRules
         _ => null,
     };
 
+    /// <summary>
+    /// Ctrl + Alt + a key, nothing else: what AltGr + that key is on keyboards with an AltGr key (Windows sends AltGr as
+    /// Ctrl + Alt). With Shift or Win added it is checked as any other shortcut.
+    /// </summary>
+    public static bool IsAltGrCombo(Hotkey key) => key.Modifiers == CA;
+
+    /// <summary>
+    /// The warning for an AltGr combo that types <paramref name="typed"/> on the active keyboard layout; null when it
+    /// types nothing or isn't an AltGr combo. A warning only: the shortcut is kept.
+    /// </summary>
+    public static string? AltGrText(Hotkey key, string? typed) =>
+        IsAltGrCombo(key) && !string.IsNullOrEmpty(typed)
+            ? $"On your keyboard, {Display(key)} types {typed}. RibbonWin will take it while it runs."
+            : null;
+
+    /// <summary>The shortcuts that are AltGr combos typing a character, per <paramref name="typedBy"/> (the layout probe).</summary>
+    public static List<(HotkeyAction Action, Hotkey Key, string Typed)> AltGrClashes(
+        IReadOnlyDictionary<HotkeyAction, Hotkey> map, Func<Hotkey, string?> typedBy)
+    {
+        var result = new List<(HotkeyAction, Hotkey, string)>();
+        foreach (var (action, key) in map.OrderBy(kv => kv.Key))
+            if (IsAltGrCombo(key) && typedBy(key) is { Length: > 0 } typed)
+                result.Add((action, key, typed));
+        return result;
+    }
+
+    /// <summary>How a clash is remembered in ui-state.json, so its notice shows once: "Ctrl+Alt+R=®".</summary>
+    public static string AltGrId(Hotkey key, string typed) => $"{HotkeyParser.Format(key) ?? Display(key)}={typed}";
+
+    /// <summary>True when a clash in <paramref name="current"/> wasn't noticed before (a new shortcut or keyboard).</summary>
+    public static bool HasNewAltGrClash(IEnumerable<string> current, IEnumerable<string> noticed)
+    {
+        var seen = new HashSet<string>(noticed, StringComparer.Ordinal);
+        return current.Any(c => !seen.Contains(c));
+    }
+
     /// <summary>A newly recorded shortcut Windows refused: the previous one was kept.</summary>
     public static string TakenText(Hotkey key) => $"{Display(key)} is taken by another app. Your previous shortcut still works.";
 

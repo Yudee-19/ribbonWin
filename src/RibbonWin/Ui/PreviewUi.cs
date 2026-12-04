@@ -11,7 +11,8 @@ namespace RibbonWin.Ui;
 /// no single-instance mutex, adds no tray icon and writes no settings file.
 /// <list type="bullet">
 /// <item><c>--page=NAME</c> opens only Settings, at that page (strip, shortcuts, gestures, layouts, apps, help).</item>
-/// <item><c>welcome</c> opens only the welcome tour (as on a first run; "tour seen" is kept in memory). With it,
+/// <item><c>welcome</c> opens only the welcome tour (as on a true first run: paused until Start tiling, or closing it,
+/// resumes; "tour seen" is kept in memory). With it,
 /// <c>--step=1..4</c> opens at that step, and <c>--readiness=ready|swipes|none</c> stands in for the touchpad check
 /// (with <c>swipes</c>, Open touchpad settings acts as if the user turned Windows' swipes off).</item>
 /// <item><c>--theme=light|dark</c> forces light or dark instead of following Windows (for screenshots of both).</item>
@@ -40,16 +41,18 @@ internal static class PreviewUi
 
         SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
         var controller = new PreviewController(custom, readOnly) { ForcedReadiness = readiness };
+        // The tour opens as on a true first run, which starts paused (closing it early resumes).
+        if (welcome) controller.Pause();
         using var ui = new UiHost(controller, ex =>
         {
             Log.Error("Preview UI crashed.", ex);
             Application.ExitThread();
-        }, new UiStateFile(null), preview: true, forceLight: forceLight);
+        }, new UiStateFile(null, firstRun: true), preview: true, forceLight: forceLight);
         ui.LastWindowClosed += Application.ExitThread;
 
         if (welcome)
         {
-            SynchronizationContext.Current!.Post(_ => ui.ShowWelcome(step), null);
+            SynchronizationContext.Current!.Post(_ => ui.ShowWelcome(step, resumeOnEarlyClose: true), null);
             Application.Run();
             return;
         }
@@ -111,6 +114,8 @@ internal sealed class PreviewController : IUiController
         }
     }
     private bool _startWithWindows;
+    public event Action? StartWithWindowsChanged;
+    public void RefreshStartWithWindows() => StartWithWindowsChanged?.Invoke();
     public Settings Settings { get; private set; }
 
     /// <summary><c>--readiness=</c>: the touchpad check's answer, instead of this PC's.</summary>

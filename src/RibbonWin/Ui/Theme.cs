@@ -17,6 +17,12 @@ internal readonly record struct AccentPalette(WpfMedia.Color Light2, WpfMedia.Co
     /// </summary>
     public static AccentPalette Read()
     {
+        // High Contrast: the theme's highlight color, never the accent (read live from GetSysColor).
+        if (HighContrast)
+        {
+            var h = ToWpf(System.Drawing.SystemColors.Highlight);
+            return new(h, h, h);
+        }
         try
         {
             using var accent = Registry.CurrentUser.OpenSubKey(AccentKey);
@@ -35,6 +41,17 @@ internal readonly record struct AccentPalette(WpfMedia.Color Light2, WpfMedia.Co
         }
         return new(Wpf.SystemColors.AccentColorLight2, Wpf.SystemColors.AccentColor, Wpf.SystemColors.AccentColorDark1);
     }
+
+    /// <summary>A High Contrast theme is on (read live, unlike WPF's cached SystemParameters.HighContrast).</summary>
+    public static bool HighContrast => SystemInformation.HighContrast;
+
+    /// <summary>Text on a High Contrast highlight fill.</summary>
+    public static WpfMedia.Color HighlightText => ToWpf(System.Drawing.SystemColors.HighlightText);
+
+    /// <summary>Disabled (paused) text in a High Contrast theme.</summary>
+    public static WpfMedia.Color GrayText => ToWpf(System.Drawing.SystemColors.GrayText);
+
+    private static WpfMedia.Color ToWpf(System.Drawing.Color c) => WpfMedia.Color.FromRgb(c.R, c.G, c.B);
 
     /// <summary>The accent Windows itself uses for accent fills: the lighter shade on dark, the darker one on light.</summary>
     public WpfMedia.Color FillFor(bool light) => light ? Dark1 : Light2;
@@ -73,8 +90,9 @@ internal readonly record struct AccentPalette(WpfMedia.Color Light2, WpfMedia.Co
 /// <item><c>RwPausedGlyphBrush</c>: the grey of the glyph while paused.</item>
 /// </list>
 /// Refreshed on <see cref="SystemEvents.UserPreferenceChanged"/> (General covers the ImmersiveColorSet broadcast sent
-/// when the accent or light/dark mode changes; Color and VisualStyle cover the rest). <see cref="Changed"/> then tells
-/// non-WPF users (the tray glyph).
+/// when the accent or light/dark mode changes; Color, VisualStyle and Accessibility (High Contrast) cover the rest).
+/// <see cref="Changed"/> then tells non-WPF users (the tray glyph, the toast icon), only when something they draw with
+/// really changed. In High Contrast the system highlight colors replace the accent.
 /// </summary>
 internal sealed class Theme : IDisposable
 {
@@ -86,7 +104,10 @@ internal sealed class Theme : IDisposable
 
     public AccentPalette Palette { get; private set; }
 
-    /// <summary>Raised on the UI thread after the accent or light/dark mode may have changed.</summary>
+    /// <summary>What the brushes and glyphs were last drawn from: <see cref="Changed"/> fires only when it differs.</summary>
+    private (AccentPalette Palette, bool AppsLight, bool TaskbarLight, bool HighContrast) _drawnFrom;
+
+    /// <summary>Raised on the UI thread after the accent, light/dark mode or High Contrast changed.</summary>
     public event Action? Changed;
 
     /// <summary>Must be created on the UI thread: SystemEvents raises the event on the subscribing thread's context.</summary>
@@ -101,19 +122,28 @@ internal sealed class Theme : IDisposable
 
     private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
     {
-        if (e.Category is not (UserPreferenceCategory.General or UserPreferenceCategory.Color or UserPreferenceCategory.VisualStyle)) return;
-        Apply();
+        if (e.Category is not (UserPreferenceCategory.General or UserPreferenceCategory.Color or UserPreferenceCategory.VisualStyle
+            or UserPreferenceCategory.Accessibility)) return;
+        if (!Apply()) return; // a setting change that doesn't touch colors (General is broadcast for many)
         try { Changed?.Invoke(); }
         catch (Exception ex) { Log.Error("A theme listener failed.", ex); }
     }
 
-    private void Apply()
+    /// <summary>Re-reads the colors; false (nothing replaced) when nothing changed.</summary>
+    private bool Apply()
     {
-        Palette = AccentPalette.Read();
+        var palette = AccentPalette.Read();
         bool light = AccentPalette.AppsUseLightTheme();
+        bool hc = AccentPalette.HighContrast;
+        var now = (palette, light, AccentPalette.TaskbarUsesLightTheme(), hc);
+        if (_resources.Contains(AccentBrushKey) && now == _drawnFrom) return false;
+        _drawnFrom = now;
+        Palette = palette;
         _resources[AccentBrushKey] = Frozen(Palette.FillFor(light));
-        _resources[OnAccentBrushKey] = Frozen(light ? WpfMedia.Colors.White : WpfMedia.Colors.Black);
-        _resources[PausedGlyphBrushKey] = Frozen(light ? WpfMedia.Color.FromRgb(0x8A, 0x8A, 0x93) : WpfMedia.Color.FromRgb(0x7C, 0x7C, 0x86));
+        _resources[OnAccentBrushKey] = Frozen(hc ? AccentPalette.HighlightText : light ? WpfMedia.Colors.White : WpfMedia.Colors.Black);
+        _resources[PausedGlyphBrushKey] = Frozen(hc ? AccentPalette.GrayText
+            : light ? WpfMedia.Color.FromRgb(0x8A, 0x8A, 0x93) : WpfMedia.Color.FromRgb(0x7C, 0x7C, 0x86));
+        return true;
     }
 
     private static WpfMedia.SolidColorBrush Frozen(WpfMedia.Color c)

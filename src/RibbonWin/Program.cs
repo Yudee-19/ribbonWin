@@ -1,6 +1,7 @@
 using Microsoft.Win32;
 using RibbonWin.App;
 using RibbonWin.Core;
+using RibbonWin.Core.Ui;
 using RibbonWin.Ui;
 using RibbonWin.Win32;
 
@@ -36,6 +37,13 @@ internal static class Program
         using var mutex = new Mutex(true, @"Local\RibbonWin.SingleInstance", out var firstInstance);
         if (!firstInstance)
         {
+            // Windows restarting RibbonWin after an update while another copy already runs (started with Windows):
+            // nothing to do, and no Settings window popping up.
+            if (AppRestart.IsRestart(args))
+            {
+                Log.Info("Restarted by Windows, but RibbonWin is already running.");
+                return;
+            }
             // Decision 4: a second launch opens Settings in the running instance.
             if (!SingleInstance.SignalFirstInstance()) Log.Info("Second launch: the running instance did not answer.");
             return;
@@ -47,7 +55,10 @@ internal static class Program
         SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
 
         var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RibbonWin");
-        var (settings, settingsError) = SettingsStore.Load(Path.Combine(dataDir, "settings.json"), Settings.Defaults);
+        var settingsPath = Path.Combine(dataDir, "settings.json");
+        // Before loading, which writes the defaults: a true first run has neither file (an upgrader has settings.json).
+        bool firstRun = WelcomeTour.IsFirstRun(File.Exists(settingsPath), File.Exists(Path.Combine(dataDir, "ui-state.json")));
+        var load = SettingsStore.LoadDetailed(settingsPath, Settings.Defaults, backUpBadFile: true);
 
         TrayApp? app = null;
         // WinForms callbacks report here; WPF's dispatcher (UiHost) reports to the same handler.
@@ -68,12 +79,12 @@ internal static class Program
         SystemEvents.SessionEnding += (_, _) => app?.Pause();
         Application.ApplicationExit += (_, _) => app?.RestoreAll();
 
-        Log.Info("Starting.");
-        app = new TrayApp(settings, Path.Combine(dataDir, "settings.json"), Path.Combine(dataDir, "state.json"), settingsError,
-            OnUiThreadCrash);
+        Log.Info(AppRestart.IsRestart(args) ? "Starting (restarted by Windows after an update)." : "Starting.");
+        app = new TrayApp(load, settingsPath, Path.Combine(dataDir, "state.json"), firstRun, OnUiThreadCrash);
         try
         {
             app.Start();
+            AppRestarter.Register();
             Application.Run(app);
         }
         finally
@@ -101,6 +112,15 @@ internal static class Program
         Console.WriteLine("== Monitors ==");
         foreach (var m in Monitors.All())
             Console.WriteLine($"{m.DevicePath}  work={Format(m.WorkArea)}  bounds={Format(m.Bounds)}  primary={m.IsPrimary}");
+
+        Console.WriteLine("== Keyboard: Ctrl + Alt shortcuts that type a character (AltGr) on the active layout ==");
+        var altGr = ShortcutRules.AltGrClashes(HotkeyParser.ParseAll(settings.Hotkeys).Ok, KeyboardLayout.TypedBy);
+        Console.WriteLine(altGr.Count == 0 ? "none" : string.Join(Environment.NewLine,
+            altGr.Select(c => $"{ShortcutRules.Display(c.Key)} types {c.Typed} ({c.Action})")));
+        foreach (var letter in "NPRKSEQ")
+            if (KeyboardLayout.TypedBy(new Hotkey(KeyModifiers.Ctrl | KeyModifiers.Alt, letter)) is { } typed)
+                Console.WriteLine($"  (probe) Ctrl + Alt + {letter} types {typed}");
+        Console.WriteLine();
 
         var current = desktops.Current();
         Console.WriteLine();

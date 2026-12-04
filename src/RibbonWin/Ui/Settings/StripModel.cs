@@ -52,9 +52,12 @@ internal sealed class StripModel(SettingsSession session)
         return session.Save(S with { WidthSteps = steps }).Saved ? null : SettingsUi.NotSavedText;
     }
 
+    /// <summary>The last state read (cheap); <see cref="RefreshStartWithWindows"/> reads it again off the UI thread.</summary>
     public bool StartWithWindows
     {
         get => C.StartWithWindows;
         set => C.StartWithWindows = value;
     }
+
+    public void RefreshStartWithWindows() => C.RefreshStartWithWindows();
 }

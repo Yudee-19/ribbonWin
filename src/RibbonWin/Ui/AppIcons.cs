@@ -1,8 +1,6 @@
 using System.Diagnostics;
-using System.Windows.Interop;
 using System.Windows.Media.Imaging;
 using Drawing = System.Drawing;
-using Wpf = System.Windows;
 using WpfMedia = System.Windows.Media;
 
 namespace RibbonWin.Ui;
@@ -12,23 +10,54 @@ internal sealed record AppIdentity(string? Name, WpfMedia.ImageSource? Icon);
 
 /// <summary>
 /// App names and icons for Settings › Apps, read from the process image path (<see cref="Drawing.Icon.ExtractAssociatedIcon"/>
-/// and the version info) on a worker thread and cached for the run, so the list never waits on the disk.
+/// and the version info) on a worker thread and cached for the run, so the list never waits on the disk. The worker
+/// only makes PNG bytes; the WPF image is created on the UI thread (no WPF objects on pool threads).
 /// </summary>
 internal static class AppIcons
 {
-    private static readonly Dictionary<string, Task<AppIdentity>> Cache = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>What the worker reads: plain data, no WPF objects.</summary>
+    private sealed record Raw(string? Name, byte[]? Png);
 
-    /// <summary>Call on the UI thread. The task completes off it; continue on the UI thread to use the result.</summary>
-    public static Task<AppIdentity> Get(string imagePath)
+    private static readonly Dictionary<string, Task<Raw>> Reads = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The finished identities, built on the UI thread (so only touched there).</summary>
+    private static readonly Dictionary<string, AppIdentity> Built = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Call and await on the UI thread (it resumes there): the image is created there.</summary>
+    public static async Task<AppIdentity> Get(string imagePath)
     {
-        if (!Cache.TryGetValue(imagePath, out var task)) Cache[imagePath] = task = Task.Run(() => Load(imagePath));
-        return task;
+        if (Built.TryGetValue(imagePath, out var done)) return done;
+        if (!Reads.TryGetValue(imagePath, out var read)) Reads[imagePath] = read = Task.Run(() => Load(imagePath));
+        var raw = await read;
+        if (Built.TryGetValue(imagePath, out done)) return done; // another row awaited the same read
+        var identity = new AppIdentity(raw.Name, raw.Png is { } png ? ToImage(png) : null);
+        Built[imagePath] = identity;
+        return identity;
     }
 
-    private static AppIdentity Load(string path)
+    private static WpfMedia.ImageSource? ToImage(byte[] png)
+    {
+        try
+        {
+            using var stream = new MemoryStream(png);
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.StreamSource = stream;
+            image.EndInit();
+            image.Freeze();
+            return image;
+        }
+        catch (Exception ex) when (ex is NotSupportedException or IOException or ArgumentException or InvalidOperationException)
+        {
+            Log.Error("Decoding an app icon failed.", ex);
+            return null;
+        }
+    }
+
+    private static Raw Load(string path)
     {
         string? name = null;
-        WpfMedia.ImageSource? icon = null;
+        byte[]? png = null;
         try
         {
             var description = FileVersionInfo.GetVersionInfo(path).FileDescription?.Trim();
@@ -43,16 +72,17 @@ internal static class AppIcons
             using var extracted = Drawing.Icon.ExtractAssociatedIcon(path);
             if (extracted is not null)
             {
-                var source = Imaging.CreateBitmapSourceFromHIcon(extracted.Handle, Wpf.Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
-                source.Freeze(); // usable from the UI thread
-                icon = source;
+                using var bitmap = extracted.ToBitmap();
+                using var stream = new MemoryStream();
+                bitmap.Save(stream, Drawing.Imaging.ImageFormat.Png);
+                png = stream.ToArray();
             }
         }
         catch (Exception ex) when (ex is FileNotFoundException or IOException or UnauthorizedAccessException or ArgumentException
-                                       or System.Runtime.InteropServices.COMException or System.ComponentModel.Win32Exception)
+                                       or System.Runtime.InteropServices.ExternalException or System.ComponentModel.Win32Exception)
         {
             Log.Error($"Reading the icon of {Path.GetFileName(path)} failed.", ex);
         }
-        return new AppIdentity(name, icon);
+        return new Raw(name, png);
     }
 }

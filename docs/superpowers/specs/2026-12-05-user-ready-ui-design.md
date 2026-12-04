@@ -50,7 +50,7 @@ user can install it, understand it, set it up and fix common problems without re
      - Windows RibbonWin can never tile (fixed-size, admin, tool windows) show a "Can't be tiled" chip with the
        reason.
    - **Help and about.**
-     - Version, plus "Updates come from the Microsoft Store".
+     - Version, plus "Updates come from the Microsoft Store" (packaged; "Built from source" otherwise).
      - **Put all windows back** (pauses tiling).
      - **Copy diagnostic info**: monitors, touchpad, settings, app version and the last 200 log lines, with window
        titles removed.
@@ -122,19 +122,37 @@ user can install it, understand it, set it up and fix common problems without re
   mapping, the width-steps rules, ignore-list edits, diagnostic-text redaction, and the readiness states.
 
 ## Decisions from the builder check (controller's calls)
-1. **"Tile the windows that are open now" switched off** means RibbonWin starts **paused**. The user resumes from
-   the tray or with Ctrl+Alt+P. This is the existing pause; there is no new controller mode.
+1. **First run and "Tile the windows that are open now".** (Revised by the controller after the whole-feature review.)
+   - A **true first run** is one where neither `settings.json` nor `ui-state.json` existed before this launch. A
+     `settings.json` of any version (v1 included) means an upgrade, not a first run.
+   - On a true first run RibbonWin starts **paused** and shows the tour; no window moves before the user decides.
+   - **Start tiling** resumes when "Tile the windows that are open now" is on, and stays paused when it is off. The user
+     then resumes from the tray or with Ctrl+Alt+P.
+   - **Closing the tour early** (X, Esc) resumes tiling: closing early means the defaults. Quitting RibbonWin or a crash
+     while the tour is open resumes nothing.
+   - Non-first runs are unchanged: they start tiling, and an upgrader who hasn't seen the tour gets it on top.
+   - This is the existing pause; there is no new controller mode.
 2. **Settings migration.**
    - `settings.json` gets a `version` field.
    - Upgrading from version 1 (no field) rewrites a hotkey only where its value still equals the **old** default:
      focusUp, focusDown, stackLeft and unstack get the new ones.
-   - Values the user changed are kept.
+   - Version 3 (controller ruling after the review): Ctrl+Alt+<letter> is AltGr+<letter> on many keyboards (Polish
+     AltGr+N types "ń"), so sendToNextMonitor moves from Ctrl+Alt+N to **Ctrl+Alt+Shift+N**, by the same rule
+     (parsed comparison with the old default; skipped if the new key is already used).
+   - Values the user changed are kept. The shortcuts that moved are named once, in a notification.
+   - A `settings.json` that can't be used is copied to `settings.bad.json` before anything can overwrite it, and the
+     notification says so.
    - This is tested.
+7. **AltGr check.** A shortcut that is exactly Ctrl+Alt+<key> and types a character on the active keyboard layout gets
+   a non-blocking warning, in the shortcut recorder and on its row, and once as a notification at startup: "On your
+   keyboard, Ctrl + Alt + N types ń. RibbonWin will take it while it runs."
+8. **Store updates.** RibbonWin registers for restart (RegisterApplicationRestart; not after a crash, a hang or a
+   reboot), so a Store update that closes it starts it again.
 3. **Windows 11 only.** The minimum is 22H2 (10.0.22621), which is also the MSIX `TargetDeviceFamily` minimum. Every
    design so far assumed Windows 11, and there are no Windows 10 fallbacks.
 4. **Pause and second launch.**
-   - Pause is not persisted. Every start begins tiling, unless the tour's toggle chose "start paused" for that first
-     run.
+   - Pause is not persisted. Every start begins tiling, except a true first run, which waits for the tour
+     (decision 1).
    - A second launch opens the Settings window of the running instance, instead of showing "already running".
 5. **New stored values.**
    - `altWheel` is a new setting: bool, default true, validated, included in reset.

@@ -46,6 +46,10 @@ public static class SettingsUi
 
     public static bool GapIsCustom(int gap) => gap is < 0 or > GapMax;
 
+    /// <summary>Help's version line: the Store only updates the packaged build.</summary>
+    public static string VersionLine(string version, bool packaged) =>
+        $"Version {version} · " + (packaged ? "Updates come from the Microsoft Store" : "Built from source");
+
     public static string GapLabel(int gap) =>
         GapIsCustom(gap) ? $"Custom ({gap.ToString(CultureInfo.InvariantCulture)} px)" : $"{gap.ToString(CultureInfo.InvariantCulture)} px";
 

@@ -67,8 +67,11 @@ running instance's Settings window.
 | Ctrl+Alt+R | Cycle the focused column's width through `widthSteps` (the whole stack) |
 | Ctrl+Alt+K | Stack the focused window into the column on its left (it joins the bottom) |
 | Ctrl+Alt+Shift+K | Unstack the focused window: it becomes its own column right of the stack |
-| Ctrl+Alt+N | Send the focused window to the next monitor (out of its stack, as its own column) |
+| Ctrl+Alt+Shift+N | Send the focused window to the next monitor (out of its stack, as its own column) |
 | Ctrl+Alt+P | Pause / resume tiling |
+
+Ctrl + Alt is AltGr on many keyboards (Polish AltGr+N types ń), so new defaults avoid a plain Ctrl+Alt+letter where
+they can, and Settings › Shortcuts warns when a Ctrl + Alt shortcut types a character on your keyboard.
 
 **Stacks.** A column can hold several windows that share its height equally. Closing, minimizing, moving to
 another desktop, snapping (Win+←/→) or dragging a window out takes it out of its stack; a stack of one is a plain
@@ -103,8 +106,8 @@ back exactly as it was (order, widths, stacks and scroll are never changed by a 
 - **While a layout is on:** Ctrl+Alt+Shift+↑/↓ move between cells. Closing or minimizing a cell window leaves its cell
   empty, and focus goes to another cell window; when no cell window is left, the layout ends. Snapping (Win+←/→),
   dragging or resizing a cell window by its border takes it out of its cell and leaves it where you put it.
-  Maximize works as usual. Ctrl+Alt+N sends the window to the other monitor's strip as usual; a window arriving
-  in a strip with a layout (Ctrl+Alt+N, dragged or snapped across) ends that strip's layout, like a new window.
+  Maximize works as usual. Ctrl+Alt+Shift+N sends the window to the other monitor's strip as usual; a window arriving
+  in a strip with a layout (Ctrl+Alt+Shift+N, dragged or snapped across) ends that strip's layout, like a new window.
   Applying another layout replaces it.
 - **It ends (back to the strip) when:** you press Ctrl+Alt+Shift+Backspace or pick "Back to the strip"; you click
   or Alt+Tab to a waiting window (the strip scrolls to it); a new window opens on that monitor; a strip shortcut
@@ -151,9 +154,10 @@ Windows puts the files it **creates** there in `%LOCALAPPDATA%\Packages\<package
 and changed in place, and stay after an uninstall. Settings › Help › Settings file › Open opens the file in use
 either way ([guide, section 8](docs/GUIDE.md#8-where-ribbonwin-keeps-its-files)):
 
-- `settings.json`: created with defaults on first run
+- `settings.json`: created with defaults on first run (a file that can't be used is copied to `settings.bad.json`)
 - `state.json`: crash-recovery state, deleted after a clean restore
-- `ui-state.json`: whether the welcome tour was seen (Reset all settings leaves it alone)
+- `ui-state.json`: whether the welcome tour was seen, and which AltGr warnings were shown (Reset all settings
+  leaves it alone). With neither file, RibbonWin starts paused for the welcome tour (a true first run)
 - `log.txt`: log for debugging misbehaving apps (rolls over to `log.old.txt` at 1 MB)
 
 | Key | Default | Meaning |
@@ -173,16 +177,20 @@ Hotkey actions: `focusLeft`, `focusRight`, `focusUp`, `focusDown`, `moveLeft`, `
 (Ctrl, Alt, Shift, Win) and one key (A-Z, 0-9, F1-F24, the arrow keys, `[`, `]` or `Backspace`). Hotkeys you leave out keep their defaults.
 
 After editing the file, use Settings › Help › Settings file › Reload. Invalid settings keep the previous ones and
-show a notification with the error.
+show a notification with the error. Older files are migrated once (`version` 3: Send to the next monitor moved from
+Ctrl+Alt+N to Ctrl+Alt+Shift+N where it was still the old default), with a notification naming what moved.
 
 ## Tray
 
-Click the icon for the flyout: status, the Tiling on / Paused switch, the 7 layouts as pictures (with their
+Windows 11 puts new tray icons in the overflow: click ^ next to the clock if you don't see the RibbonWin icon, or
+open RibbonWin from Start (it opens Settings). Click the icon for the flyout: status, the Tiling on / Paused switch, the 7 layouts as pictures (with their
 shortcuts) and Back to the strip, Settings, Help and Quit. Right-click for Settings, Pause / Resume and Quit.
 
 **Start with Windows** (Settings › Strip, and the tour's last step): the Store build uses its MSIX startup task,
 listed in Task Manager › Startup apps (if you turn it off there, only you can turn it back on there; Settings says
-so). Built from source, it adds or removes a shortcut in your Startup folder.
+so). Built from source, it adds or removes a shortcut in your Startup folder; the Store build removes such a shortcut
+when it finds one. A Store update closes RibbonWin and Windows starts it again (RegisterApplicationRestart; never after
+a crash).
 
 ## Diagnostics
 

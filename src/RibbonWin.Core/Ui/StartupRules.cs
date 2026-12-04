@@ -41,4 +41,13 @@ public static class StartupRules
         (StartupState.EnabledByPolicy, false) => StartupStep.SetByPolicy,
         _ => StartupStep.None,
     };
+
+    /// <summary>
+    /// The packaged app found a Startup-folder shortcut (from a built-from-source RibbonWin) pointing at
+    /// <paramref name="target"/>: true when that is another RibbonWin.exe, which would start a second copy at sign-in.
+    /// </summary>
+    public static bool IsOldStartupShortcut(string? target, string currentExe) =>
+        !string.IsNullOrWhiteSpace(target)
+        && string.Equals(Path.GetFileName(target), "RibbonWin.exe", StringComparison.OrdinalIgnoreCase)
+        && !string.Equals(Path.GetFullPath(target), Path.GetFullPath(currentExe), StringComparison.OrdinalIgnoreCase);
 }

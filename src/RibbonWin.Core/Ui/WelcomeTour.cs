@@ -74,6 +74,20 @@ public static class WelcomeTour
         "Or leave them where they are and start paused. Resume from the tray"
         + (pauseShortcut is null ? "." : $" or with {pauseShortcut}.");
 
+    /// <summary>
+    /// A true first run: neither settings.json nor ui-state.json existed before this launch. A settings file of any
+    /// version means an upgrade, not a first run. A first run starts paused and opens the tour (decision 1), and the
+    /// tour's Start with Windows starts on.
+    /// </summary>
+    public static bool IsFirstRun(bool settingsExisted, bool uiStateExisted) => !settingsExisted && !uiStateExisted;
+
+    /// <summary>
+    /// The tour closed without Start tiling (X, Esc). A first run that started paused resumes: closing early means the
+    /// defaults, which tile. Otherwise nothing changes.
+    /// </summary>
+    public static PauseChange CloseEarly(bool startedPaused, bool paused) =>
+        startedPaused && paused ? PauseChange.Resume : PauseChange.None;
+
     /// <summary>On the first run the switch starts on (the mockup); reopened from Help it shows how things are.</summary>
     public static bool StartWithWindowsDefault(bool firstRun, bool current) => firstRun || current;
 

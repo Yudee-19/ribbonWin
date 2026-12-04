@@ -10,6 +10,12 @@ public sealed record UiState
 {
     /// <summary>The welcome tour was finished or closed; it isn't shown at startup again.</summary>
     public bool TourSeen { get; init; }
+
+    /// <summary>
+    /// The AltGr clashes already notified (<see cref="ShortcutRules.AltGrId"/>), so their notice shows once; a new
+    /// shortcut or keyboard layout notifies again.
+    /// </summary>
+    public string[] AltGrNoticed { get; init; } = [];
 }
 
 public static class UiStateStore

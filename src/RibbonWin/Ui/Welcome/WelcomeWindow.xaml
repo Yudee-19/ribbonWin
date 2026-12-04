@@ -118,7 +118,7 @@
                 <StackPanel x:Name="Slide3" Visibility="Collapsed">
                     <TextBlock Style="{StaticResource RwTourTitle}" Text="All set" />
                     <TextBlock Style="{StaticResource RwTourLead}"
-                               Text="RibbonWin lives in the tray, next to the clock. Click its icon any time to pause, pick a layout or open Settings." />
+                               Text="RibbonWin lives in the tray, next to the clock (click ^ there if you don't see its icon). Click the icon any time to pause, pick a layout or open Settings. Opening RibbonWin from Start opens Settings too." />
                     <c:SettingRow Title="Start with Windows" Text="Tile your windows as soon as you sign in." Icon="M4,10.5 L8,14.5 L16,6">
                         <c:ToggleSwitch x:Name="StartSwitch" AutomationProperties.Name="Start with Windows" />
                     </c:SettingRow>

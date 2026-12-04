@@ -39,7 +39,17 @@ internal interface IUiController
 
     void Quit();
 
+    /// <summary>
+    /// Start with Windows as last read (cheap: never asks Windows on the UI thread). Setting it changes it, then reads
+    /// it again.
+    /// </summary>
     bool StartWithWindows { get; set; }
+
+    /// <summary>Reads Start with Windows again off the UI thread; <see cref="StartWithWindowsChanged"/> follows if it differs.</summary>
+    void RefreshStartWithWindows();
+
+    /// <summary>Raised on the UI thread when <see cref="StartWithWindows"/> changed.</summary>
+    event Action? StartWithWindowsChanged;
 
     // ---- Settings ----
 

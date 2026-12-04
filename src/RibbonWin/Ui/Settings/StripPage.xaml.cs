@@ -59,7 +59,16 @@ internal partial class StripPage : WpfControls.UserControl, ISettingsPageView
         Refresh();
     }
 
-    public void OnShown() => Refresh();
+    public void OnShown()
+    {
+        Refresh();
+        // Asking Windows can take seconds when packaged: read off the UI thread, shown when it arrives (the window
+        // refreshes the page on StartWithWindowsChanged). Refresh itself only shows the last state read.
+        _model.RefreshStartWithWindows();
+    }
+
+    /// <summary>The Settings window was activated with this page showing: Task Manager may have changed it meanwhile.</summary>
+    public void OnActivated() => _model.RefreshStartWithWindows();
 
     public void OnHidden() { }
 

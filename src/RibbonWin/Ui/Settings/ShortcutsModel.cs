@@ -13,8 +13,11 @@ internal sealed record RecordResult(bool Saved, bool KeepListening, string? Mess
 /// Settings › Shortcuts: every action in plain words, recording a new shortcut with <see cref="ShortcutRules"/>, and
 /// keeping the previous shortcut when Windows refuses the new one.
 /// </summary>
-internal sealed class ShortcutsModel(SettingsSession session)
+internal sealed class ShortcutsModel(SettingsSession session, Func<Hotkey, string?>? typedBy = null)
 {
+    /// <summary>What a Ctrl + Alt key types on the active keyboard layout (AltGr), or null.</summary>
+    private readonly Func<Hotkey, string?> _typedBy = typedBy ?? Win32.KeyboardLayout.TypedBy;
+
     /// <summary>The list order: moving around, moving windows, stacks, the rest, then the layouts.</summary>
     public static readonly HotkeyAction[] Order =
     [
@@ -33,14 +36,24 @@ internal sealed class ShortcutsModel(SettingsSession session)
     /// <summary>The action has no shortcut on purpose (an empty value; shown as "Not set", no warning).</summary>
     public bool IsUnbound(HotkeyAction action) => HotkeyParser.IsUnbound(StoredText(action));
 
-    /// <summary>A lasting problem with the saved shortcut (unreadable, taken by another app, or a known app clash).</summary>
+    /// <summary>
+    /// A lasting problem with the saved shortcut (unreadable, taken by another app, a known app clash, or a character
+    /// it types on this keyboard).
+    /// </summary>
     public string? WarningFor(HotkeyAction action)
     {
         if (IsUnbound(action)) return null;
         if (KeyOf(action) is not { } key) return "This shortcut can't be read. Click to set it again.";
         if (!C.IsShortcutActive(action)) return ShortcutRules.InactiveText(key);
-        var check = ShortcutRules.Check(key, action, CurrentMap());
-        return check.Problem == ShortcutProblem.KnownAppClash ? ShortcutRules.ProblemText(check, key) : null;
+        return Warnings(ShortcutRules.Check(key, action, CurrentMap()), key);
+    }
+
+    /// <summary>The non-blocking warnings for a shortcut: a known app clash and an AltGr character, or null.</summary>
+    private string? Warnings(ShortcutCheck check, Hotkey key)
+    {
+        var clash = check.Problem == ShortcutProblem.KnownAppClash ? ShortcutRules.ProblemText(check, key) : null;
+        var altGr = ShortcutRules.IsAltGrCombo(key) ? ShortcutRules.AltGrText(key, _typedBy(key)) : null;
+        return clash is null ? altGr : altGr is null ? clash : clash + " " + altGr;
     }
 
     /// <summary>No shortcut fires while one is being recorded, so the keys reach the Settings window.</summary>
@@ -58,7 +71,7 @@ internal sealed class ShortcutsModel(SettingsSession session)
         if (HotkeyParser.Format(candidate) is not { } text) return new(false, true, ShortcutRules.UnsupportedKeyText);
         var check = ShortcutRules.Check(candidate, action, CurrentMap());
         if (check.Blocking) return new(false, true, ShortcutRules.ProblemText(check, candidate));
-        var warning = check.Problem == ShortcutProblem.KnownAppClash ? ShortcutRules.ProblemText(check, candidate) : null;
+        var warning = Warnings(check, candidate);
         if (KeyOf(action) == candidate) return new(true, false, warning);
 
         var name = KeyName(action);

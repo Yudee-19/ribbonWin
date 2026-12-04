@@ -52,10 +52,42 @@ public static class Notices
 
     /// <param name="error">An error from <see cref="SettingsStore.Load"/>; only its kind is shown, in plain words.</param>
     /// <param name="keepingPrevious">True on a reload (the previous settings stay); false at startup (defaults).</param>
-    public static Notice SettingsUnreadable(string error, bool keepingPrevious) => new(
+    /// <param name="backupName">The file the unusable settings were copied to (settings.bad.json), if they were.</param>
+    public static Notice SettingsUnreadable(string error, bool keepingPrevious, string? backupName = null) => new(
         "Your settings couldn't be read",
         $"{SettingsCause(error)} RibbonWin is {(keepingPrevious ? "keeping your previous" : "using the default")} settings for now. "
+        + (backupName is null ? "" : $"Your file was copied to {backupName}. ")
         + "Change them in Settings, or use Reset all settings in Settings › Help.");
+
+    /// <summary>After a settings migration: the shortcuts that moved to new defaults (shown once).</summary>
+    public static Notice ShortcutsMoved(IReadOnlyList<MovedShortcut> moved)
+    {
+        if (moved.Count == 0) throw new ArgumentException("Nothing moved.", nameof(moved));
+        var lines = moved.Select(m => $"{ShortcutRules.FriendlyName(m.Action)} is now {ShortcutRules.Display(m.To)}").ToList();
+        return new("Some shortcuts changed",
+            $"Some shortcuts changed to avoid clashes with other apps: {JoinAnd(lines)}. "
+            + (moved.Count == 1 ? "You can change it in Settings › Shortcuts." : "You can change them in Settings › Shortcuts."));
+    }
+
+    /// <summary>
+    /// Shortcuts that are Ctrl + Alt + a key which types a character on the active keyboard layout (AltGr is Ctrl + Alt):
+    /// RibbonWin takes the key, so the character can't be typed while it runs.
+    /// </summary>
+    public static Notice AltGrShortcuts(IReadOnlyList<(HotkeyAction Action, Hotkey Key, string Typed)> clashes)
+    {
+        if (clashes.Count == 0) throw new ArgumentException("No clash.", nameof(clashes));
+        if (clashes.Count == 1)
+        {
+            var (action, key, typed) = clashes[0];
+            return new("A shortcut types a character on your keyboard",
+                $"{ShortcutRules.AltGrText(key, typed)} To type it, pick a different shortcut for “{ShortcutRules.FriendlyName(action)}” "
+                + "in Settings › Shortcuts.");
+        }
+        var parts = clashes.Select(c => $"{ShortcutRules.Display(c.Key)} types {c.Typed}").ToList();
+        return new($"{clashes.Count} shortcuts type characters on your keyboard",
+            $"On your keyboard, {JoinAnd(parts)}. RibbonWin will take them while it runs. "
+            + "To type them, pick different shortcuts in Settings › Shortcuts.");
+    }
 
     public static Notice SettingsFileDidNotOpen(string path) =>
         new("The settings file didn't open", $"Windows couldn't open it. You can open it yourself: {path}");
@@ -81,14 +113,21 @@ public static class Notices
         Enum.TryParse<HotkeyAction>(name, ignoreCase: true, out var a) && Enum.IsDefined(a) ? a : null;
 
     /// <summary>
+    /// Where to find RibbonWin: Windows 11 puts a new tray icon in the overflow (^), and a second launch from Start opens
+    /// Settings (decision 4).
+    /// </summary>
+    public const string FindTheIcon =
+        "Click ^ next to the clock if you don't see the RibbonWin icon — or open RibbonWin from Start (it opens Settings).";
+
+    /// <summary>
     /// The welcome tour's Start tiling (mockup toast). Paused when "Tile the windows that are open now" was off.
     /// </summary>
     /// <param name="pauseShortcut">The pause shortcut's display text, or null when it has none.</param>
     public static Notice TourDone(bool paused, string? pauseShortcut) => paused
         ? new("RibbonWin is paused",
-            "Your windows stay where they are. To start tiling, click RibbonWin in the tray next to the clock"
-            + (pauseShortcut is null ? "." : $", or press {pauseShortcut}."))
-        : new("RibbonWin is on", "Your windows are in the strip. Find RibbonWin in the tray next to the clock.");
+            "Your windows stay where they are. To start tiling, click the RibbonWin icon in the tray"
+            + (pauseShortcut is null ? ". " : $" or press {pauseShortcut}. ") + FindTheIcon)
+        : new("RibbonWin is on", "Your windows are in the strip. " + FindTheIcon);
 
     /// <summary>The SettingsStore error kinds: "Invalid 'field'..." (validation), could not write, could not read.</summary>
     private static string SettingsCause(string error)

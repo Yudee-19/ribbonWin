@@ -15,9 +15,10 @@ namespace RibbonWin.Ui.Welcome;
 /// The welcome tour (spec Goal 1, mockup "Welcome" stage): four steps (the strip, key shortcuts, three-finger swipes,
 /// ready) with Back / Next / Start tiling. Shown at startup until ui-state.json says it was seen, and from Help.
 /// <list type="bullet">
-/// <item>Start tiling marks it seen, applies Start with Windows, and pauses when "Tile the windows that are open now"
-/// is off (decision 1).</item>
-/// <item>Closing it any other way (X, Esc) also marks it seen, and changes nothing else.</item>
+/// <item>A true first run starts paused with the tour open (decision 1). Start tiling marks it seen, applies Start with
+/// Windows, and resumes unless "Tile the windows that are open now" is off (then it stays, or goes, paused).</item>
+/// <item>Closing it any other way (X, Esc) also marks it seen; a first run that started paused then resumes (closing
+/// early means the defaults). Quitting RibbonWin or a crash resumes nothing.</item>
 /// <item>The swipes step checks Windows' setting when shown and each time the window is activated again.</item>
 /// <item>The illustrations loop only while their step shows, and stand still when Windows' animation effects are off.</item>
 /// </list>
@@ -42,14 +43,20 @@ internal partial class WelcomeWindow : Wpf.Window
     private bool _wasWarning;
     private bool _loopsAnimated;
     private bool _finished;
-    /// <summary>ui-state.json didn't exist when the tour opened (not just unreadable): Start with Windows starts on.</summary>
+    /// <summary>A true first run (neither settings.json nor ui-state.json existed): Start with Windows starts on.</summary>
     private readonly bool _firstRun;
+    /// <summary>This first run started paused for the tour: closing it early resumes.</summary>
+    private readonly bool _resumeOnEarlyClose;
+    /// <summary>The user flipped Start with Windows: a late read of the real state no longer moves the switch.</summary>
+    private bool _startTouched;
 
     /// <param name="step">The step to open at (0–3); only <c>--preview-ui --step=</c> asks for another than the first.</param>
-    public WelcomeWindow(IUiController controller, Theme theme, UiStateFile state, int step = 0)
+    /// <param name="resumeOnEarlyClose">RibbonWin started paused for this tour (a true first run).</param>
+    public WelcomeWindow(IUiController controller, Theme theme, UiStateFile state, int step = 0, bool resumeOnEarlyClose = false)
     {
         _controller = controller;
         _state = state;
+        _resumeOnEarlyClose = resumeOnEarlyClose;
         InitializeComponent();
         WindowEffects.Attach(this, theme, UiNative.DWMSBT_MAINWINDOW);
         WindowEffects.AttachGlyphIcon(this, theme);
@@ -62,10 +69,14 @@ internal partial class WelcomeWindow : Wpf.Window
         _card.FixClicked += OnFix;
         BuildProgress();
 
-        // First run: both switches on (the mockup). Reopened from Help: how things are now. A ui-state.json that
-        // couldn't be read shows the tour, but Start with Windows then starts as it is (the user may have set it).
+        // True first run: both switches on (the mockup). Otherwise (reopened from Help, an upgrade from an older
+        // version, or a ui-state.json that couldn't be read) Start with Windows shows how it really is, read off the
+        // UI thread, and Start tiling only writes it if the user changed it.
         _firstRun = state.IsFirstRun;
         StartSwitch.IsChecked = WelcomeTour.StartWithWindowsDefault(_firstRun, controller.StartWithWindows);
+        StartSwitch.Click += (_, _) => _startTouched = true;
+        _controller.StartWithWindowsChanged += OnStartWithWindowsRead;
+        if (!_firstRun) _controller.RefreshStartWithWindows();
         TileSwitch.IsChecked = WelcomeTour.TileNowDefault(!state.TourSeen, controller.Paused);
         ShowShortcuts();
         CheckReadiness(); // so the swipes step is measured with its real text
@@ -104,6 +115,16 @@ internal partial class WelcomeWindow : Wpf.Window
 
     /// <summary>Set by the host when it closes the tour because RibbonWin crashed: the tour isn't marked seen then.</summary>
     public bool ClosingForCrash { get; set; }
+
+    /// <summary>Set by the host when RibbonWin quits (or crashes): closing then resumes nothing.</summary>
+    public bool ClosingForQuit { get; set; }
+
+    /// <summary>The real Start with Windows arrived: shown, unless this is a first run or the user already chose.</summary>
+    private void OnStartWithWindowsRead()
+    {
+        if (_firstRun || _startTouched || _finished) return;
+        StartSwitch.IsChecked = _controller.StartWithWindows;
+    }
 
     /// <summary>Brings an open tour forward (Help › Show the welcome tour again while it is open).</summary>
     public void BringForward()
@@ -228,10 +249,13 @@ internal partial class WelcomeWindow : Wpf.Window
         else if (!_finished)
         {
             _state.MarkTourSeen();
-            Log.Info($"Welcome tour closed at step {_step + 1}.");
+            bool resume = !ClosingForQuit && WelcomeTour.CloseEarly(_resumeOnEarlyClose, _controller.Paused) == PauseChange.Resume;
+            Log.Info($"Welcome tour closed at step {_step + 1}{(resume ? "; tiling starts (the defaults)" : "")}.");
+            if (resume) _controller.Resume();
         }
         StopLoops();
         _controller.SettingsChanged -= ShowShortcuts;
+        _controller.StartWithWindowsChanged -= OnStartWithWindowsRead;
         Wpf.SystemParameters.StaticPropertyChanged -= OnSystemParameterChanged;
     }
 

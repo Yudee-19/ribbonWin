@@ -142,7 +142,7 @@ public sealed class SettingsTests : IDisposable
         var path = WriteFile("""{ "hotkeys": { "focusUp": "Ctrl+Alt+Up", "focusDown": "ctrl+alt+down", "stackLeft": "Ctrl+Alt+S", "unstack": "Ctrl+Alt+Shift+S", "focusLeft": "Ctrl+Alt+Left" } }""");
         var (s, err) = SettingsStore.Load(path, Settings.Defaults);
         Assert.Null(err);
-        Assert.Equal(2, s.Version);
+        Assert.Equal(3, s.Version);
         Assert.Equal("Ctrl+Alt+Shift+Up", s.Hotkeys["focusUp"]);
         Assert.Equal("Ctrl+Alt+Shift+Down", s.Hotkeys["focusDown"]);
         Assert.Equal("Ctrl+Alt+K", s.Hotkeys["stackLeft"]);
@@ -150,7 +150,7 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal("Ctrl+Alt+Left", s.Hotkeys["focusLeft"]);
         // Written back, with a version, and loading again changes nothing.
         var text = File.ReadAllText(path);
-        Assert.Contains("\"version\": 2", text);
+        Assert.Contains("\"version\": 3", text);
         Assert.False(File.Exists(path + ".tmp"));
         var (again, _) = SettingsStore.Load(path, Settings.Defaults);
         Assert.Equal(s.Hotkeys, again.Hotkeys);

@@ -20,7 +20,10 @@ internal static class StartupRegistration
     /// <summary>The TaskId in packaging/RibbonWin.Package/Package.appxmanifest.</summary>
     public const string TaskId = "RibbonWinStartup";
 
-    /// <summary>True when RibbonWin starts with Windows. Packaged: false (logged) when Windows couldn't be asked.</summary>
+    /// <summary>
+    /// True when RibbonWin starts with Windows. Packaged: false (logged) when Windows couldn't be asked. Blocks up to 5 s
+    /// when packaged: call it off the UI thread.
+    /// </summary>
     public static bool IsEnabled()
     {
 #if RIBBONWIN_MSIX
@@ -56,7 +59,10 @@ internal static class StartupRegistration
     }
 
 #if RIBBONWIN_MSIX
-    /// <summary>How long the UI thread waits for Windows' answer (it normally takes milliseconds).</summary>
+    /// <summary>
+    /// How long a caller waits for Windows' answer (it normally takes milliseconds). Reads run on a worker thread
+    /// (TrayApp.RefreshStartWithWindows); only a change the user just made waits on the UI thread.
+    /// </summary>
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
 
     private static StartupState ReadState() =>

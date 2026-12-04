@@ -47,7 +47,8 @@ files the package created, but not files that were already in `%APPDATA%\RibbonW
 
 ## 3. First run: the welcome tour
 
-The first time RibbonWin starts, it tiles your windows and opens **Welcome to RibbonWin**, four steps:
+The first time RibbonWin starts (no `settings.json` and no `ui-state.json` yet), it starts **paused**, so nothing
+moves, and opens **Welcome to RibbonWin**, four steps:
 
 | Step | What it shows |
 |---|---|
@@ -56,10 +57,13 @@ The first time RibbonWin starts, it tiles your windows and opens **Welcome to Ri
 | 3. Slide with three fingers | Whether the swipes are ready. If Windows' own three-finger swipes are on, it says so and has a button that opens the touchpad settings: set **Three-finger gestures › Swipes** to **Nothing**, and the box turns ready. Without a touchpad the button says **Skip** |
 | 4. All set | Two switches: **Start with Windows** (on) and **Tile the windows that are open now** (on). **Start tiling** finishes |
 
-- With **Tile the windows that are open now** off, RibbonWin starts **paused**: your windows stay where they are
-  until you resume from the tray (or Ctrl+Alt+P).
-- Closing the tour also counts as seen; it doesn't open again. Reopen it from **Settings › Help › Show the welcome
-  tour again**.
+- **Start tiling** with **Tile the windows that are open now** on: RibbonWin tiles your windows now.
+- With it off, RibbonWin stays **paused**: your windows stay where they are until you resume from the tray (or
+  Ctrl+Alt+P).
+- Closing the tour early (X or Esc) means the defaults: RibbonWin starts tiling. It also counts as seen; the tour
+  doesn't open again. Reopen it from **Settings › Help › Show the welcome tour again**.
+- Upgrading from an older RibbonWin: it keeps tiling as before, and the tour's **Start with Windows** shows how it is
+  set now (it is only changed if you change it).
 - Starting RibbonWin again while it runs opens its **Settings** window instead of a second copy.
 
 ---
@@ -67,17 +71,24 @@ The first time RibbonWin starts, it tiles your windows and opens **Welcome to Ri
 ## 4. The tray
 
 RibbonWin lives in the notification area, next to the clock: the **three-bar icon**, in your Windows accent color
-(grey while paused). If you don't see it, click the **^**. Hovering it shows how many windows are tiled.
+(grey while paused). Windows 11 puts new icons in the overflow: **click ^ next to the clock if you don't see the
+RibbonWin icon — or open RibbonWin from Start (it opens Settings).** To keep it in view, drag it from the overflow
+onto the taskbar, or turn it on under Windows Settings › Personalization › Taskbar › Other system tray icons.
+Hovering it shows how many windows are tiled.
 
 - **Click** the icon: the **flyout** opens above it, with
   - the status and a big **Tiling on / Paused** switch;
   - the 7 **layouts** as pictures (each acts on the monitor the flyout opened on) and **Back to the strip**;
   - **Settings**, **Help** (Settings › Help), and **Quit**.
-  It closes when you click elsewhere or press Esc.
+  It closes when you click elsewhere or press Esc. Without a mouse: **Win+B** moves to the tray, the arrow keys
+  to RibbonWin, **Enter** opens the flyout and **Shift+F10** the menu.
 - **Right-click** the icon: a short menu with **Settings**, **Pause / Resume** and **Quit**.
 
-Notifications (a shortcut taken by another app, Windows' swipes on, a setting that couldn't be saved) appear as
-Windows notifications from RibbonWin.
+Notifications (a shortcut taken by another app, Windows' swipes on, a setting that couldn't be saved, shortcuts
+that moved in an update, a Ctrl + Alt shortcut that types a character on your keyboard) appear as Windows
+notifications from RibbonWin.
+
+When the Store updates RibbonWin while it runs, Windows closes it (your windows go back) and starts it again.
 
 ---
 
@@ -90,7 +101,7 @@ there is no Save button.
 |---|---|
 | **Strip** | A live preview, the gap between windows, the new-window width, the widths the resize shortcut steps through, and **Start with Windows** |
 | **Gestures** | Three-finger gestures on/off (with the touchpad check), the slide distance with a **Try it** area you can drag with the mouse, and **Alt + mouse wheel slides the strip** |
-| **Shortcuts** | Every action with its shortcut. Click one, press the new keys (Esc cancels). Keys another action uses, or that Windows keeps for itself, are refused right away; keys a well-known app uses (VS Code, JetBrains) are allowed with a warning; keys Windows refuses because another app holds them go back to the previous shortcut, which keeps working. **Reset all to defaults** at the bottom |
+| **Shortcuts** | Every action with its shortcut. Click one, press the new keys (Esc cancels). Keys another action uses, or that Windows keeps for itself, are refused right away; keys a well-known app uses (VS Code, JetBrains), and Ctrl + Alt keys that type a character on your keyboard (AltGr, e.g. Polish Ctrl + Alt + N types ń), are allowed with a warning; keys Windows refuses because another app holds them go back to the previous shortcut, which keeps working. **Reset all to defaults** at the bottom |
 | **Layouts** | The 7 layouts; click one to try it on your screen |
 | **Apps** | The apps with open windows. Turn an app off to keep it out of the strip (it stays where you put it); apps that can't be tiled (admin windows, fixed-size windows) say why |
 | **Help and about** | Version, **Put all windows back**, **Copy diagnostic info** (no window titles), **Report a problem** (when the build has a report page), **Show the welcome tour again**, **Reset all settings**, and under Advanced the **Settings file** (Open, Reload) |
@@ -183,7 +194,7 @@ The keys above are the defaults; **Settings › Shortcuts** shows yours.
 
 | Do | You should see |
 |---|---|
-| **Ctrl+Alt+N** on a window | It moves to the other monitor's strip |
+| **Ctrl+Alt+Shift+N** on a window | It moves to the other monitor's strip |
 | Unplug the external monitor | About 1 s later its windows join the end of the laptop's strip |
 | Plug it back in | Those windows go back to it, in the same order and widths |
 | Undock, move one window yourself, re-dock | That window stays where you put it |
@@ -219,13 +230,15 @@ To remove everything after uninstalling the package, also delete `%APPDATA%\Ribb
 
 | Problem | What to do |
 |---|---|
-| No tray icon | Look under the taskbar's **^**. Still nothing: start RibbonWin from the Start menu; if it's running, that opens Settings |
+| No tray icon | Click **^** next to the clock if you don't see the RibbonWin icon — or open RibbonWin from Start (it opens Settings) |
 | A window isn't tiled | **Settings › Apps**: is its app turned off, or does it say why it can't be tiled? Admin windows, dialogs, fixed-size and full-screen windows are skipped on purpose |
 | Three-finger swipes do nothing | **Settings › Gestures** shows the touchpad check; fix what it says (usually Windows' own swipes set to **Nothing**) |
 | Swipe up/down does nothing | Is an admin (elevated) window in front? Windows blocks the keys RibbonWin sends to it |
 | A shortcut does nothing | Another app may own it: **Settings › Shortcuts** marks it; pick another one |
 | Start with Windows won't turn on | Packaged: turn RibbonWin on in **Task Manager › Startup apps** (the notification says so). If your organization manages the PC, its policy may decide |
-| Settings opens by itself when you sign in | Two copies start with Windows (e.g. a built-from-source one and the Store one). Turn Start with Windows off in the one you don't use, or delete `RibbonWin.lnk` from `shell:startup`. With both builds installed, starting either one while the other runs just opens the running one's Settings |
+| Settings opens by itself when you sign in | Two copies start with Windows (e.g. a built-from-source one and the Store one). The Store build removes a built-from-source `RibbonWin.lnk` from `shell:startup` when it starts; otherwise turn Start with Windows off in the one you don't use. With both builds installed, starting either one while the other runs just opens the running one's Settings |
+| A character won't type (e.g. ń, €) | Your keyboard types it with AltGr, which Windows sends as Ctrl + Alt, and a RibbonWin shortcut uses that key. **Settings › Shortcuts** marks it; pick a different shortcut (adding Shift works) |
+| "Your settings couldn't be read" | RibbonWin uses the defaults (or keeps the previous settings on Reload) and copied your file to `settings.bad.json` next to `settings.json`, so you can fix it and copy it back |
 | Windows ended up in odd places | Flyout → **Quit**, or **Settings › Help › Put all windows back**. If RibbonWin was hard-stopped, start it and then Quit |
 | Something else is wrong | **Settings › Help › Copy diagnostic info** and paste it into your report |
 | Start completely fresh | **Settings › Help › Reset all settings**. Or quit RibbonWin and delete `%APPDATA%\RibbonWin`; packaged, also uninstall (that removes the package folder, but not `%APPDATA%\RibbonWin`, see [section 8](#8-where-ribbonwin-keeps-its-files)) |
@@ -325,9 +338,13 @@ RibbonWin logs every layout start and end with its reason, plus anything unusual
 
 Everything on the Settings pages is also in `settings.json` ([section 8](#8-where-ribbonwin-keeps-its-files)).
 Open it with **Settings › Help › Settings file › Open**, edit, save, then click **Reload** next to it. A mistake
-shows a notification and the previous settings are kept. The keys are listed in the [README](../README.md#settings).
+shows a notification and the previous settings are kept; the file is copied to `settings.bad.json` first, so a later
+change made in Settings can't lose your edit. The keys are listed in the [README](../README.md#settings).
 
 **Shortcut clashes to know about:** while RibbonWin runs, it takes the keys it uses. Settings › Shortcuts warns
 when you pick keys a well-known app uses, for example Ctrl+Alt+↑/↓ (VS Code's "add cursor above/below") or
 Ctrl+Alt+S (JetBrains' Settings). Settings from before version 2 that still had those old defaults were moved to
-the new ones (Ctrl+Alt+Shift+↑/↓, Ctrl+Alt+K and Ctrl+Alt+Shift+K); shortcuts you had changed are kept.
+the new ones (Ctrl+Alt+Shift+↑/↓, Ctrl+Alt+K and Ctrl+Alt+Shift+K); shortcuts you had changed are kept. Version 3
+moved Send to the next monitor from Ctrl+Alt+N to Ctrl+Alt+Shift+N, because Ctrl + Alt is AltGr on many keyboards
+(Polish AltGr+N types ń). A notification names the shortcuts that moved, once. Settings › Shortcuts also warns when a
+Ctrl + Alt shortcut types a character on your current keyboard layout.

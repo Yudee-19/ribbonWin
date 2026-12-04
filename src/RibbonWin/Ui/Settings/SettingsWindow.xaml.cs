@@ -47,6 +47,8 @@ internal partial class SettingsWindow : Wpf.Window
         _session.Changed += OnSettingsChanged;
         _controller.PausedChanged += OnStatusChanged;
         _controller.StatusChanged += OnStatusChanged;
+        _controller.StartWithWindowsChanged += OnSettingsChanged;
+        Activated += (_, _) => (_current as StripPage)?.OnActivated();
         // Pages re-read what can change outside (touchpad readiness, open apps) when they are shown, not on every
         // activation, so coming back to the window keeps a page's inline messages.
         Deactivated += (_, _) => _current?.OnHidden();
@@ -56,6 +58,7 @@ internal partial class SettingsWindow : Wpf.Window
             _session.Changed -= OnSettingsChanged;
             _controller.PausedChanged -= OnStatusChanged;
             _controller.StatusChanged -= OnStatusChanged;
+            _controller.StartWithWindowsChanged -= OnSettingsChanged;
             _session.Dispose(); // saves a slider change still waiting
             _controller.SuspendHotkeys(false);
         };

@@ -10,36 +10,53 @@ namespace RibbonWin.Ui;
 internal sealed class UiStateFile
 {
     private readonly string? _path;
-    private readonly bool _missing;
+    private readonly bool _firstRun;
     private UiState _state;
 
-    public UiStateFile(string? path)
+    /// <param name="firstRun">
+    /// A true first run (<see cref="WelcomeTour.IsFirstRun"/>: neither settings.json nor ui-state.json existed before
+    /// this launch). An upgrader (settings.json existed, of any version) or an unreadable ui-state.json still sees the
+    /// tour, but isn't a first run.
+    /// </param>
+    public UiStateFile(string? path, bool firstRun)
     {
         _path = path;
+        _firstRun = firstRun;
         if (path is null)
         {
             _state = new UiState();
-            _missing = true;
             return;
         }
-        var (state, error, missing) = UiStateStore.Load(path);
-        _missing = missing;
+        var (state, error, _) = UiStateStore.Load(path);
         if (error is not null) Log.Error($"Reading ui-state: {error} (showing the welcome tour)");
         _state = state;
     }
 
     public bool TourSeen => _state.TourSeen;
 
-    /// <summary>
-    /// No ui-state.json existed (a new user) and the tour hasn't been seen this run. An unreadable file still shows
-    /// the tour, but isn't a first run.
-    /// </summary>
-    public bool IsFirstRun => _missing && !_state.TourSeen;
+    /// <summary>A true first run (a new user), and the tour hasn't been seen this run.</summary>
+    public bool IsFirstRun => _firstRun && !_state.TourSeen;
+
+    /// <summary>The AltGr clashes already notified (<see cref="ShortcutRules.AltGrId"/>).</summary>
+    public IReadOnlyList<string> AltGrNoticed => _state.AltGrNoticed ?? [];
+
+    /// <summary>Remembers the clashes there are now (written only when they changed).</summary>
+    public void SetAltGrNoticed(IReadOnlyList<string> ids)
+    {
+        if (AltGrNoticed.SequenceEqual(ids)) return;
+        _state = _state with { AltGrNoticed = [.. ids] };
+        Save();
+    }
 
     public void MarkTourSeen()
     {
         if (_state.TourSeen) return;
         _state = _state with { TourSeen = true };
+        Save();
+    }
+
+    private void Save()
+    {
         if (_path is null) return;
         try
         {

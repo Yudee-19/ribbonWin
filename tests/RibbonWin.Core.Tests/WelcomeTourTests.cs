@@ -256,17 +256,4 @@ public sealed class WelcomeTourTests : IDisposable
     [InlineData(false, true, PauseChange.None)]
     public void Finish_PausesOnlyWhenTileNowIsOff(bool tileNow, bool paused, PauseChange expected) =>
         Assert.Equal(expected, WelcomeTour.Finish(tileNow, paused));
-
-    [Fact]
-    public void DoneNotice_SaysWhereRibbonWinIs_AndHowToResume()
-    {
-        Assert.Equal(new Notice("RibbonWin is on", "Your windows are in the strip. Find RibbonWin in the tray next to the clock."),
-            Notices.TourDone(paused: false, pauseShortcut: "Ctrl + Alt + P"));
-        Assert.Equal(new Notice("RibbonWin is paused",
-                "Your windows stay where they are. To start tiling, click RibbonWin in the tray next to the clock, or press Ctrl + Alt + P."),
-            Notices.TourDone(paused: true, pauseShortcut: "Ctrl + Alt + P"));
-        Assert.Equal(new Notice("RibbonWin is paused",
-                "Your windows stay where they are. To start tiling, click RibbonWin in the tray next to the clock."),
-            Notices.TourDone(paused: true, pauseShortcut: null));
-    }
 }

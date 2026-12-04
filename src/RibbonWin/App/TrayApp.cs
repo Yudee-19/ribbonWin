@@ -14,6 +14,7 @@ namespace RibbonWin.App;
 internal sealed class TrayApp : ApplicationContext, IUiController
 {
     private readonly string _settingsPath;
+    private readonly string _statePath;
     private readonly SynchronizationContext _context;
     private readonly VirtualDesktops _desktops;
     private readonly TilingController _controller;
@@ -35,12 +36,20 @@ internal sealed class TrayApp : ApplicationContext, IUiController
     /// <summary>"Your change couldn't be saved" was notified this run (Settings repeats it inline on each row).</summary>
     private bool _notSavedNotified;
 
-    /// <param name="settingsError">An error from loading settings at startup, shown as a notification.</param>
+    /// <summary>Start with Windows as last read (off the UI thread, see <see cref="RefreshStartWithWindows"/>).</summary>
+    private bool _startWithWindows;
+    /// <summary>Bumped by every change and read, so a read that finishes after a newer one is dropped.</summary>
+    private int _startWithWindowsSeq;
+
+    /// <param name="load">Loading settings at startup: an error, a backup of a bad file and moved shortcuts are notified.</param>
+    /// <param name="firstRun">A true first run (<see cref="WelcomeTour.IsFirstRun"/>): starts paused, with the tour.</param>
     /// <param name="onCrash">The UI-thread crash path; WPF dispatcher exceptions are routed to it.</param>
-    public TrayApp(Settings settings, string settingsPath, string statePath, string? settingsError, Action<Exception> onCrash)
+    public TrayApp(SettingsLoad load, string settingsPath, string statePath, bool firstRun, Action<Exception> onCrash)
     {
+        var settings = load.Settings;
         _settings = settings;
         _settingsPath = settingsPath;
+        _statePath = statePath;
         // Requires the UI thread's WindowsFormsSynchronizationContext (installed in Program.Main).
         _context = SynchronizationContext.Current
             ?? throw new InvalidOperationException("TrayApp must be created on the UI thread.");
@@ -53,7 +62,7 @@ internal sealed class TrayApp : ApplicationContext, IUiController
         _controller.CountsChanged += OnCountsChanged;
 
         // ui-state.json sits next to settings.json; Reset all settings never touches it (decision 5).
-        _uiState = new UiStateFile(Path.Combine(Path.GetDirectoryName(settingsPath) ?? ".", "ui-state.json"));
+        _uiState = new UiStateFile(Path.Combine(Path.GetDirectoryName(settingsPath) ?? ".", "ui-state.json"), firstRun);
         _ui = new UiHost(this, onCrash, _uiState);
         _tray = new TrayIcon(_ui.Theme, () =>
             (_controller.Paused, StatusText.Tooltip(_controller.Paused, _controller.TiledWindowCount, _controller.TiledMonitorCount)));
@@ -64,10 +73,15 @@ internal sealed class TrayApp : ApplicationContext, IUiController
         _notifier = new Notifier(_tray.ShowBalloon, _ui.StartToastIcon(Path.GetDirectoryName(settingsPath) ?? "."));
         _instance.ShowSettingsRequested += () => _ui.ShowSettings(null);
 
-        if (settingsError is not null)
+        if (load.Error is not null)
         {
-            Log.Error($"Loading settings: {settingsError}");
-            _notifier.Show(Notices.SettingsUnreadable(settingsError, keepingPrevious: false));
+            Log.Error($"Loading settings: {load.Error}" + (load.BackupPath is { } b ? $" (copied to {b})" : ""));
+            _notifier.Show(Notices.SettingsUnreadable(load.Error, keepingPrevious: false, Path.GetFileName(load.BackupPath)));
+        }
+        if (load.Moved.Count > 0)
+        {
+            Log.Info("Settings migrated; moved shortcuts: " + string.Join(", ", load.Moved.Select(m => $"{m.Action} {HotkeyParser.Format(m.From)} -> {HotkeyParser.Format(m.To)}")));
+            _notifier.Show(Notices.ShortcutsMoved(load.Moved));
         }
         NotifyHotkeyProblems(settings, RegisterHotkeys(settings));
         // The tour's swipes step covers this on a first run (a swipe skipped later still reminds once).
@@ -75,20 +89,44 @@ internal sealed class TrayApp : ApplicationContext, IUiController
     }
 
     /// <summary>
-    /// Adopts the existing windows, then turns gestures on once the message loop runs (the mouse hook needs it pumped)
-    /// and, until it has been seen, opens the welcome tour: tiling has started and the tray icon exists by then.
+    /// Adopts the existing windows (a true first run starts paused instead, decision 1), then turns gestures on once the
+    /// message loop runs (the mouse hook needs it pumped) and, until it has been seen, opens the welcome tour; the tray
+    /// icon exists by then.
     /// Separate from the constructor so crash handlers can reach the instance first.
     /// </summary>
     public void Start()
     {
-        _controller.Start();
+        // A true first run starts paused and the tour decides (Start tiling, or closing it early, resumes). Not when a
+        // crash state file exists: adopting it is how windows parked by a crash come back.
+        bool startPaused = _uiState.IsFirstRun && !File.Exists(_statePath);
+        _controller.Start(paused: startPaused);
         _tray.Refresh();
+        RefreshStartWithWindows();
+        if (AppInfo.IsPackaged) RemoveOldStartupShortcut();
         _context.Post(_ =>
         {
             if (_disposed) return;
             _gestures.Start();
-            if (!_uiState.TourSeen) _ui.ShowWelcome();
+            if (!_uiState.TourSeen) _ui.ShowWelcome(0, resumeOnEarlyClose: startPaused);
         }, null);
+    }
+
+    /// <summary>
+    /// Packaged: a Startup-folder shortcut left by a built-from-source RibbonWin would start a second copy at sign-in
+    /// (and that copy opens this one's Settings). The startup task replaces it, so it is removed.
+    /// </summary>
+    private static void RemoveOldStartupShortcut()
+    {
+        try
+        {
+            if (StartupShortcut.RemoveIfOld(Environment.ProcessPath ?? "") is { } target)
+                Log.Info($"Removed the old Startup-folder shortcut to {target} (the packaged app uses its startup task).");
+        }
+        catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException or InvalidOperationException
+                                       or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+        {
+            Log.Error("Checking the old Startup-folder shortcut failed.", ex);
+        }
     }
 
     public void RestoreAll() => _controller.RestoreAll();
@@ -132,16 +170,22 @@ internal sealed class TrayApp : ApplicationContext, IUiController
         ExitThread();
     }
 
-    /// <summary>The tour and Settings both change it here (<see cref="StartupRegistration"/>: packaged or not).</summary>
+    /// <summary>
+    /// The tour and Settings both change it here (<see cref="StartupRegistration"/>: packaged or not). Reading gives the
+    /// last state read off the UI thread (packaged, asking Windows can take seconds); <see cref="RefreshStartWithWindows"/>
+    /// reads it again.
+    /// </summary>
     public bool StartWithWindows
     {
-        get => StartupRegistration.IsEnabled();
+        get => _startWithWindows;
         set
         {
+            _startWithWindowsSeq++;
             try
             {
                 // Windows may decide instead (Task Manager, policy): the notice says where.
                 if (StartupRegistration.Set(value) is { } notice) _notifier.Show(notice);
+                else SetStartWithWindowsCache(value);
             }
             catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException
                                            or InvalidOperationException or TimeoutException
@@ -150,7 +194,40 @@ internal sealed class TrayApp : ApplicationContext, IUiController
                 Log.Error("Changing Start with Windows failed.", ex);
                 _notifier.Show(Notices.StartWithWindowsFailed(ex.Message));
             }
+            RefreshStartWithWindows(); // the real state, whatever Windows decided
         }
+    }
+
+    public event Action? StartWithWindowsChanged;
+
+    /// <summary>
+    /// Reads Start with Windows on a worker thread and raises <see cref="StartWithWindowsChanged"/> back on the UI thread
+    /// when it differs. Called at startup, when Settings › Strip is shown or Settings activated, the tour opens, and
+    /// after a change; never from status refreshes.
+    /// </summary>
+    public async void RefreshStartWithWindows()
+    {
+        if (_disposed) return;
+        int seq = ++_startWithWindowsSeq;
+        bool on;
+        try
+        {
+            on = await Task.Run(StartupRegistration.IsEnabled);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Error("Reading Start with Windows failed.", ex);
+            return;
+        }
+        if (_disposed || seq != _startWithWindowsSeq) return; // a newer change or read wins
+        SetStartWithWindowsCache(on);
+    }
+
+    private void SetStartWithWindowsCache(bool on)
+    {
+        if (on == _startWithWindows) return;
+        _startWithWindows = on;
+        StartWithWindowsChanged?.Invoke();
     }
 
     public void OpenSettingsFile()
@@ -172,13 +249,15 @@ internal sealed class TrayApp : ApplicationContext, IUiController
 
     public void ReloadSettings()
     {
-        var (settings, error) = SettingsStore.Load(_settingsPath, _settings);
-        if (error is not null)
+        // A file that can't be used is copied to settings.bad.json first: the next change made in Settings rewrites it.
+        var load = SettingsStore.LoadDetailed(_settingsPath, _settings, backUpBadFile: true);
+        if (load.Error is not null)
         {
-            Log.Error($"Reloading settings: {error}");
-            _notifier.Show(Notices.SettingsUnreadable(error, keepingPrevious: true));
+            Log.Error($"Reloading settings: {load.Error}" + (load.BackupPath is { } b ? $" (copied to {b})" : ""));
+            _notifier.Show(Notices.SettingsUnreadable(load.Error, keepingPrevious: true, Path.GetFileName(load.BackupPath)));
         }
-        NotifyHotkeyProblems(settings, Apply(settings));
+        if (load.Moved.Count > 0) _notifier.Show(Notices.ShortcutsMoved(load.Moved));
+        NotifyHotkeyProblems(load.Settings, Apply(load.Settings));
     }
 
     public SaveResult SaveSettings(Settings settings)
@@ -288,9 +367,24 @@ internal sealed class TrayApp : ApplicationContext, IUiController
         return _hotkeys.Register(HotkeyParser.ParseAll(settings.Hotkeys).Ok);
     }
 
-    /// <summary>Tells the user about shortcuts that can't be read or are taken (startup and reload).</summary>
+    /// <summary>
+    /// Tells the user about shortcuts that can't be read or are taken, and about Ctrl + Alt shortcuts that type a
+    /// character on their keyboard (AltGr; once per clash, remembered in ui-state.json) at startup and on reload.
+    /// </summary>
     private void NotifyHotkeyProblems(Settings settings, IReadOnlyList<(HotkeyAction Action, Hotkey Key)> taken)
     {
+        var registered = HotkeyParser.ParseAll(settings.Hotkeys).Ok
+            .Where(kv => !taken.Any(t => t.Action == kv.Key))
+            .ToDictionary(kv => kv.Key, kv => kv.Value);
+        var altGr = ShortcutRules.AltGrClashes(registered, KeyboardLayout.TypedBy);
+        var ids = altGr.Select(c => ShortcutRules.AltGrId(c.Key, c.Typed)).ToArray();
+        if (ShortcutRules.HasNewAltGrClash(ids, _uiState.AltGrNoticed))
+        {
+            Log.Info("Shortcuts that type a character on this keyboard: " + string.Join(", ", ids));
+            _notifier.Show(Notices.AltGrShortcuts(altGr));
+        }
+        _uiState.SetAltGrNoticed(ids);
+
         var unreadable = HotkeyParser.Unreadable(settings.Hotkeys);
         if (unreadable.Count > 0)
         {

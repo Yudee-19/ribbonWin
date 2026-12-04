@@ -56,7 +56,7 @@ up/down Ctrl+Alt+Shift+↑/↓); where an older item names Ctrl+Alt+S / Ctrl+Alt
 ## 4. Docking and monitors
 - [ ] With [B, C] on the external monitor, unplug it. About 1 s later B and C are added on the laptop, and their
       widths are unchanged. Plug it back in: they return in order, with the same widths.
-- [ ] Undock, move B yourself (Ctrl+Alt+N or drag), then re-dock: B stays where you put it.
+- [ ] Undock, move B yourself (Ctrl+Alt+Shift+N or drag), then re-dock: B stays where you put it.
 - [ ] Change resolution or scaling, move or auto-hide the taskbar, sleep and resume: the strip re-lays out about
       1 s later.
 - [ ] Start docked, undock, then Quit: a window that started on the external monitor comes back centred on the
@@ -145,7 +145,7 @@ Open 4 windows (A B C D, half width) on one monitor.
 - [ ] Unstack: focus B in the stack, Ctrl+Alt+Shift+S: B becomes its own column right of the stack, with the
       stack's width; the others re-split the height. On a plain column it does nothing.
 - [ ] Moving and width: Ctrl+Alt+Shift+←/→ on a stacked window moves the whole stack; Ctrl+Alt+R cycles the whole
-      stack's width. Ctrl+Alt+N (two monitors) sends only the focused window, as its own column.
+      stack's width. Ctrl+Alt+Shift+N (two monitors) sends only the focused window, as its own column.
 - [ ] Closing the top window of a stack: the next window becomes the top, the rest re-split the height and keep
       their order. Close one of a stack of two: the other is a normal full-height column.
 - [ ] Minimize and restore: minimize the middle window of a 3-stack: the other two re-split. Restore it: it is back
@@ -200,11 +200,11 @@ layout start / end logs one line with the shape, the window count and the reason
 - [ ] Snap and drag: Win+← on a cell window: it snaps and leaves its cell (the cell stays empty, the layout stays).
       Drag a cell window by its title bar: it stays where dropped. Resize a cell window by its border: it also leaves
       its cell and keeps the size you gave it. Maximize a cell window, then restore it: it goes back to its cell.
-      Ctrl+Alt+N on a cell window sends it to the other monitor's strip; its cell stays empty. The last cell window:
+      Ctrl+Alt+Shift+N on a cell window sends it to the other monitor's strip; its cell stays empty. The last cell window:
       in 2 across, drag one cell window out, then drag the other into a new strip position: the layout ends and the
       drop applies (the window moves to where it was dropped in the strip, not back to its old slot). Same with
       Win+← on the last cell window: the layout ends right away and the snap applies as usual.
-- [ ] A window arriving ends the layout: with a layout on monitor 1, Ctrl+Alt+N a window from monitor 2 (or drag it
+- [ ] A window arriving ends the layout: with a layout on monitor 1, Ctrl+Alt+Shift+N a window from monitor 2 (or drag it
       across, or Win+Shift+→ it across): monitor 1's layout ends and the window is visible and focused.
 - [ ] No cell windows left: in 2 across, close both cell windows (or minimize both, then restore one): the layout
       ends and the strip comes back, never an empty screen with everything parked. Close a cell window right as
@@ -231,6 +231,11 @@ windows without the tiler.
       accent; nothing needs a restart.
 - [ ] Switch Windows between light and dark mode: the flyout, Settings and the tour follow; the tray icon stays
       readable on the taskbar (light or dark taskbar). Paused, the icon is grey.
+- [ ] Display scale: set the main monitor to 125 %, then 150 % (Windows Settings › System › Display › Scale) while
+      RibbonWin runs: the tray icon is redrawn crisp at each scale (no blur), without a restart.
+- [ ] High Contrast (Windows Settings › Accessibility › Contrast themes, e.g. Night sky): switches, the selection,
+      the tray icon and the layout pictures use the theme's highlight color, not the accent; turning it off brings the
+      accent back. Changing an unrelated setting (e.g. the mouse speed) doesn't redraw anything (no log line).
 
 **Shortcuts (Settings › Shortcuts)**
 - [ ] Click a shortcut, press Ctrl+Alt+J: it is saved and works at once (tiling keys reach the Settings window
@@ -241,6 +246,17 @@ windows without the tiler.
 - [ ] Windows refusal: start an app that registers a global hotkey (or a second tool holding Ctrl+Alt+F9), then
       record that key: the row says it's taken and the previous shortcut is back and still works.
 - [ ] Reset all to defaults: every shortcut returns to the README defaults, and they work.
+- [ ] AltGr: add a keyboard layout with AltGr letters (e.g. Polish (Programmers)) and switch to it. Record
+      Ctrl+Alt+N for any action: it is saved, with the warning "On your keyboard, Ctrl + Alt + N types ń. RibbonWin
+      will take it while it runs." Ctrl+Alt+Shift+N gets no such warning. With the US layout, Ctrl+Alt+N gets none.
+- [ ] AltGr at startup: with that layout active and a Ctrl+Alt+<letter> shortcut that types a character, start
+      RibbonWin: one notification names it; the next start doesn't repeat it (until the shortcut or layout changes).
+- [ ] Migration notice: put a v2 `settings.json` (`"version": 2`, `"sendToNextMonitor": "Ctrl+Alt+N"`) in place and
+      start: a notification says Send to the next monitor is now Ctrl + Alt + Shift + N; the file now has
+      `"version": 3`; the next start says nothing.
+- [ ] Bad settings: set `"gap": 9999` in `settings.json` and start: the notification says the defaults are used and
+      the file was copied to `settings.bad.json`, which holds your edit; change a setting in Settings: `settings.json`
+      is rewritten, `settings.bad.json` is unchanged.
 
 **Apps (Settings › Apps)**
 - [ ] Turn a running desktop app (e.g. Notepad) off: its windows leave the strip and stay where they are; the
@@ -260,7 +276,8 @@ windows without the tiler.
 - [ ] Change a layout's shortcut in Settings: the flyout's tooltip / label shows the new keys.
 
 **Help (Settings › Help and about)**
-- [ ] The version line reads "Version 1.0.0 · Updates come from the Microsoft Store".
+- [ ] The version line reads "Version 1.0.0 · Updates come from the Microsoft Store" in the package, and
+      "Version 1.0.0 · Built from source" in `dist\RibbonWin.exe`.
 - [ ] Put all windows back: every window returns, tiling is paused, and the message names the resume shortcut.
 - [ ] Copy diagnostic info, paste into Notepad: monitors, touchpad, settings, version, log lines; no window titles.
 - [ ] Report a problem is hidden while the build has no report URL (`AppInfo.ReportProblemUrl` empty).
@@ -269,11 +286,18 @@ windows without the tiler.
 - [ ] Reset all settings › Reset everything: the defaults are back; the tour doesn't reopen on the next start.
 
 **Welcome tour**
-- [ ] First run (no `ui-state.json`): RibbonWin tiles, then the tour opens. Back/Next work, Step 2 shows your current
-      shortcuts, Step 3 matches the touchpad state (ready / swipes on with the Open touchpad settings button / no
-      touchpad with Skip). Start tiling closes it with a "RibbonWin is on" notification; Start with Windows is on.
-- [ ] Start paused: delete `ui-state.json`, start, and on Step 4 turn off "Tile the windows that are open now":
-      Start tiling puts every window back, RibbonWin is paused, and the notification says how to resume.
+- [ ] True first run (quit, then move `settings.json` and `ui-state.json` away): RibbonWin starts **paused** (grey
+      tray icon, no window moves) and the tour opens. Back/Next work, Step 2 shows your current shortcuts, Step 3
+      matches the touchpad state (ready / swipes on with the Open touchpad settings button / no touchpad with Skip).
+      Start tiling tiles the windows now, with a "RibbonWin is on" notification that says to click ^ if the icon
+      isn't visible; Start with Windows is on.
+- [ ] Stay paused: true first run again; on Step 4 turn off "Tile the windows that are open now": Start tiling
+      moves nothing, RibbonWin stays paused, and the notification says how to resume.
+- [ ] Close early: true first run again; close the tour with X (or Esc) on any step: tiling starts (the defaults)
+      and the tour is marked seen. Quit from the tray while the tour is open on a first run: nothing gets tiled.
+- [ ] Upgrade: keep `settings.json` (any version, also one without `"version"`) and remove only `ui-state.json`:
+      RibbonWin tiles at once as before, the tour opens on top, and its Start with Windows shows how it is set now
+      (off stays off unless you turn it on; Start tiling leaves it alone when unchanged).
 - [ ] Reopen: Settings › Help › Show the welcome tour again: it opens at step 1; closing it with X changes nothing.
       The tour never opens by itself again once seen (closing it early counts as seen).
 
@@ -281,6 +305,13 @@ windows without the tiler.
 - [ ] Click the tray icon: the flyout rises above it, shows the status and the window count, and closes on Esc or a
       click elsewhere. Double-clicking the icon doesn't open and close it at once. Right-click: Settings, Pause
       (Resume while paused), Quit.
+- [ ] Click-away: with the flyout open, click the desktop, the taskbar, another app's window and the Start button
+      in turn: each closes the flyout (and clicking the tray icon right after reopens it, not closes it twice).
+- [ ] Keyboard only: Win+B, arrow keys to the RibbonWin icon, Enter: the flyout opens with focus inside it; Tab
+      moves through it, Esc closes it. Win+B, arrow to RibbonWin, Shift+F10 (or the menu key): the right-click menu
+      opens.
+- [ ] Overflow: leave the icon in the overflow (^). Open ^, click RibbonWin: the flyout opens near the overflow
+      panel, fully on screen and not covering the taskbar; it isn't placed at the screen corner or off-screen.
 - [ ] With RibbonWin running, start it again (Start menu or the exe): its Settings window opens (or comes to the
       front if open); no second instance, no "already running" message.
 
@@ -290,7 +321,18 @@ windows without the tiler.
 - [ ] Settings › Strip › Start with Windows off: Task Manager shows Disabled; on again: Enabled.
 - [ ] Disable RibbonWin in Task Manager › Startup apps, then turn the switch on in Settings: a notification says
       it's off in Task Manager and how to turn it on there; the switch goes back to off. Enable it in Task Manager:
-      the switch shows on when Settings reopens.
+      the switch shows on when Settings reopens. While Settings › Strip is open, the window and the tiler never
+      freeze (the state is read in the background when the page shows or the window is activated).
+- [ ] Upgrade from a built-from-source run that had Start with Windows on (`RibbonWin.lnk` in `shell:startup`):
+      install the package and start it: the log says the old Startup-folder shortcut was removed, and signing in
+      starts only the packaged RibbonWin (no Settings window popping up).
+- [ ] Store update while running: install a test package with a higher version over the running one (double-click
+      the new `.msix` › Update, or `Add-AppxPackage -ForceUpdateFromAnyVersion` after RibbonWin has run at least a
+      minute). Windows closes RibbonWin (every window goes back), installs, and starts it again: tiling is on, no tour,
+      no Settings window, and the log shows "restarted by Windows after an update". Hard-stopping RibbonWin in Task
+      Manager does **not** start it again (no restart after a crash).
+- [ ] Uninstall while running: Windows Settings › Apps › RibbonWin › Uninstall with RibbonWin tiling: RibbonWin
+      closes, every window goes back to where it was, nothing is left in the tray, and it doesn't start again.
 - [ ] Clean PC (no `%APPDATA%\RibbonWin` before installing): `log.txt` and `settings.json` are under
       `%LOCALAPPDATA%\Packages\*RibbonWin*\LocalCache\Roaming\RibbonWin`, and `%APPDATA%\RibbonWin` doesn't appear
       in File Explorer. Notifications show RibbonWin's name and the package's icon. Uninstalling removes that folder

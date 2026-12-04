@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Reflection;
+using Microsoft.Win32;
 using RibbonWin.Core.Ui;
 using RibbonWin.Win32;
 
@@ -9,6 +10,8 @@ namespace RibbonWin.Ui;
 /// <summary>
 /// The notification-area icon: the strip glyph tinted with the Windows accent (grey while paused, redrawn when the
 /// accent or taskbar mode changes), the status tooltip, left-click for the flyout and the short right-click menu.
+/// The glyph is drawn at the small-icon size of the primary (taskbar) monitor's DPI, and drawn again when the display
+/// settings or the scale change, so it stays crisp at 125–150 %.
 /// </summary>
 internal sealed class TrayIcon : IDisposable
 {
@@ -23,6 +26,7 @@ internal sealed class TrayIcon : IDisposable
     private readonly Queue<Notice> _balloons = new();
     private readonly System.Windows.Forms.Timer _balloonTimer = new() { Interval = BalloonMs };
     private nint _iconHandle;
+    private int _iconSize;
     private bool _paused;
     private bool _disposed;
     private long _lastClickAt = long.MinValue / 2;
@@ -50,6 +54,8 @@ internal sealed class TrayIcon : IDisposable
         _icon.MouseMove += (_, _) => Refresh();
         _balloonTimer.Tick += (_, _) => ShowNextBalloon();
         _theme.Changed += Redraw;
+        SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
+        SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
         Refresh(force: true);
         _icon.Visible = true;
     }
@@ -108,6 +114,8 @@ internal sealed class TrayIcon : IDisposable
         if (_disposed) return;
         _disposed = true;
         _theme.Changed -= Redraw;
+        SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
+        SystemEvents.UserPreferenceChanged -= OnPreferenceChanged;
         _balloonTimer.Dispose();
         _icon.Visible = false;
         _icon.Dispose();
@@ -133,9 +141,46 @@ internal sealed class TrayIcon : IDisposable
         if (_disposed) return;
         var (paused, tooltip) = _status();
         _icon.Text = tooltip.Length > 127 ? tooltip[..127] : tooltip;
-        if (!force && paused == _paused) return;
+        // The size check also catches a scale change no event reported (Refresh runs on hover).
+        if (!force && paused == _paused && IconSize() == _iconSize) return;
         _paused = paused;
         Redraw();
+    }
+
+    /// <summary>A scale change on the taskbar's monitor (also sent as a display change or a setting change).</summary>
+    private void OnDisplayChanged(object? sender, EventArgs e) => RedrawIfResized();
+
+    private void OnPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category is UserPreferenceCategory.Desktop or UserPreferenceCategory.Window or UserPreferenceCategory.General)
+            RedrawIfResized();
+    }
+
+    private void RedrawIfResized()
+    {
+        if (!_disposed && IconSize() != _iconSize) Redraw();
+    }
+
+    /// <summary>
+    /// The small-icon size at the primary monitor's DPI, where the taskbar and its tray are (SystemInformation's is the
+    /// DPI the session started with, which blurs the glyph after a scale change).
+    /// </summary>
+    private static int IconSize()
+    {
+        try
+        {
+            var primary = Native.MonitorFromPoint(new Native.POINT { X = 0, Y = 0 }, UiNative.MONITOR_DEFAULTTOPRIMARY);
+            if (primary != 0 && UiNative.GetDpiForMonitor(primary, UiNative.MDT_EFFECTIVE_DPI, out var dpi, out _) == 0 && dpi > 0)
+            {
+                int size = UiNative.GetSystemMetricsForDpi(UiNative.SM_CXSMICON, dpi);
+                if (size > 0) return size;
+            }
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            Log.Error("Reading the taskbar's DPI failed.", ex);
+        }
+        return SystemInformation.SmallIconSize.Width;
     }
 
     private void Redraw()
@@ -143,11 +188,13 @@ internal sealed class TrayIcon : IDisposable
         if (_disposed) return;
         bool light = AccentPalette.TaskbarUsesLightTheme();
         var c = _paused
-            ? (light ? Color.FromArgb(0x8A, 0x8A, 0x93) : Color.FromArgb(0x9A, 0x9A, 0xA3))
+            ? (AccentPalette.HighContrast ? ToDrawing(AccentPalette.GrayText)
+                : light ? Color.FromArgb(0x8A, 0x8A, 0x93) : Color.FromArgb(0x9A, 0x9A, 0xA3))
             : ToDrawing(_theme.Palette.FillFor(light));
         var old = _icon.Icon;
         var oldHandle = _iconHandle;
-        _icon.Icon = Glyph.CreateIcon(SystemInformation.SmallIconSize.Width, c, out _iconHandle);
+        _iconSize = IconSize();
+        _icon.Icon = Glyph.CreateIcon(_iconSize, c, out _iconHandle);
         old?.Dispose();
         if (oldHandle != 0) Native.DestroyIcon(oldHandle);
     }

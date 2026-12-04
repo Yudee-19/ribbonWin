@@ -15,6 +15,40 @@ internal static class StartupShortcut
     public static void Set(bool enabled) =>
         Set(enabled, LinkPath, Environment.ProcessPath ?? throw new InvalidOperationException("The executable path is unknown."));
 
+    /// <summary>
+    /// Deletes RibbonWin.lnk when it points at another RibbonWin.exe (<see cref="Core.Ui.StartupRules.IsOldStartupShortcut"/>):
+    /// the packaged app calls this, since its startup task replaces the shortcut. Returns the old target when deleted.
+    /// Packaged, the read sees the real Startup folder and the delete is allowed (MSIX only redirects new files).
+    /// </summary>
+    public static string? RemoveIfOld(string currentExe)
+    {
+        var linkPath = LinkPath;
+        if (!File.Exists(linkPath)) return null;
+        var target = ReadTarget(linkPath);
+        if (!Core.Ui.StartupRules.IsOldStartupShortcut(target, currentExe)) return null;
+        File.Delete(linkPath);
+        return target;
+    }
+
+    private static string? ReadTarget(string linkPath)
+    {
+        var shellType = Type.GetTypeFromProgID("WScript.Shell")
+            ?? throw new InvalidOperationException("WScript.Shell is not available.");
+        object? shell = null;
+        object? link = null;
+        try
+        {
+            shell = Activator.CreateInstance(shellType)!;
+            link = ((dynamic)shell).CreateShortcut(linkPath);
+            return (string?)((dynamic)link!).TargetPath;
+        }
+        finally
+        {
+            if (link is not null && Marshal.IsComObject(link)) Marshal.FinalReleaseComObject(link);
+            if (shell is not null && Marshal.IsComObject(shell)) Marshal.FinalReleaseComObject(shell);
+        }
+    }
+
     /// <summary>Same as <see cref="Set(bool)"/> with an explicit shortcut and target path.</summary>
     internal static void Set(bool enabled, string linkPath, string targetPath)
     {

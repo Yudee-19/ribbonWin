@@ -65,11 +65,25 @@ internal sealed partial class TilingController : IDisposable
         _desktops.CurrentChanged += OnDesktopChanged;
     }
 
-    /// <summary>Loads the crash state file, adopts existing windows, and starts listening for events.</summary>
-    public void Start()
+    /// <summary>
+    /// Loads the crash state file, adopts existing windows, and starts listening for events. With
+    /// <paramref name="paused"/> (a true first run, before the welcome tour's Start tiling) it adopts nothing and starts
+    /// paused: windows stay where they are until <see cref="Resume"/>.
+    /// </summary>
+    public void Start(bool paused = false)
     {
         if (_hooks is not null) return;
-        AdoptExisting(StateStore.Load(_statePath));
+        if (paused)
+        {
+            Paused = true;
+            _currentDesktop = _desktops.Current();
+            Log.Info("Starting paused (first run: the welcome tour starts tiling).");
+            RaisePausedChanged();
+        }
+        else
+        {
+            AdoptExisting(StateStore.Load(_statePath));
+        }
         _hooks = new EventHooks();
         _hooks.WinEvent += OnWinEvent;
         _display = new DisplayWatcher(SynchronizationContext.Current

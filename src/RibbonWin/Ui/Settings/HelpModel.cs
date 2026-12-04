@@ -8,7 +8,7 @@ internal sealed class HelpModel(SettingsSession session, Func<bool> showWelcome)
 {
     private IUiController C => session.Controller;
 
-    public string VersionLine => $"Version {AppInfo.Version} · Updates come from the Microsoft Store";
+    public string VersionLine => SettingsUi.VersionLine(AppInfo.Version, AppInfo.IsPackaged);
 
     /// <summary>Report a problem is hidden while the build has no URL for it.</summary>
     public bool CanReport => !string.IsNullOrWhiteSpace(AppInfo.ReportProblemUrl);

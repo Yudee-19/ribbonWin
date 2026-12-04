@@ -27,6 +27,8 @@ internal sealed class UiHost : IDisposable
     private SettingsWindow? _settings;
     private WelcomeWindow? _welcome;
     private string? _toastIconPath;
+    /// <summary>The color icon.png was last written in: it is rewritten only when the accent really changed.</summary>
+    private System.Windows.Media.Color? _toastIconColor;
     private bool _disposed;
 
     public Theme Theme { get; }
@@ -110,7 +112,8 @@ internal sealed class UiHost : IDisposable
     public bool ShowWelcome() => ShowWelcome(0);
 
     /// <param name="step">The step to open at (0–3): <c>--preview-ui welcome --step=</c>.</param>
-    public bool ShowWelcome(int step)
+    /// <param name="resumeOnEarlyClose">A true first run started paused: closing the tour early resumes tiling.</param>
+    public bool ShowWelcome(int step, bool resumeOnEarlyClose = false)
     {
         if (_disposed) return false;
         if (_welcome is not null)
@@ -118,7 +121,7 @@ internal sealed class UiHost : IDisposable
             _welcome.BringForward();
             return true;
         }
-        _welcome = new WelcomeWindow(_controller, Theme, _uiState, step);
+        _welcome = new WelcomeWindow(_controller, Theme, _uiState, step, resumeOnEarlyClose);
         Track(_welcome, () => _welcome = null);
         _welcome.Open();
         return true;
@@ -147,7 +150,7 @@ internal sealed class UiHost : IDisposable
 
     private void RewriteToastIcon()
     {
-        if (_disposed || _toastIconPath is null) return;
+        if (_disposed || _toastIconPath is null || _toastIconColor == Theme.Palette.Accent) return;
         WriteToastIcon(Path.GetDirectoryName(_toastIconPath)!);
     }
 
@@ -160,6 +163,7 @@ internal sealed class UiHost : IDisposable
             var c = Theme.Palette.Accent;
             using var bitmap = Glyph.Draw(64, Drawing.Color.FromArgb(c.R, c.G, c.B));
             bitmap.Save(path, ImageFormat.Png);
+            _toastIconColor = c;
             return path;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.ExternalException)
@@ -174,6 +178,8 @@ internal sealed class UiHost : IDisposable
         if (_disposed) return;
         _disposed = true;
         Theme.Changed -= RewriteToastIcon;
+        // Quitting (or a crash) closes the tour: that is not the user closing it early, so it resumes nothing.
+        if (_welcome is not null) _welcome.ClosingForQuit = true;
         foreach (var w in _open.ToList()) w.Close();
         Theme.Dispose();
     }

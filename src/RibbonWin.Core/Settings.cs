@@ -4,8 +4,11 @@ namespace RibbonWin.Core;
 
 public sealed record Settings
 {
-    /// <summary>Settings file version: 1 (no field) used the old default hotkeys; 2 is the current layout.</summary>
-    public int Version { get; init; } = 2;
+    /// <summary>
+    /// Settings file version: 1 (no field) and 2 used older default hotkeys (see <see cref="SettingsStore"/>'s
+    /// migration); 3 is the current layout.
+    /// </summary>
+    public int Version { get; init; } = SettingsStore.CurrentVersion;
     public bool AltWheel { get; init; } = true;
     public int Gap { get; init; } = 8;
     public int EdgeSliver { get; init; } = 12;
@@ -21,7 +24,7 @@ public sealed record Settings
         ["moveLeft"] = "Ctrl+Alt+Shift+Left",
         ["moveRight"] = "Ctrl+Alt+Shift+Right",
         ["cycleWidth"] = "Ctrl+Alt+R",
-        ["sendToNextMonitor"] = "Ctrl+Alt+N",
+        ["sendToNextMonitor"] = "Ctrl+Alt+Shift+N",
         ["togglePause"] = "Ctrl+Alt+P",
         ["stackLeft"] = "Ctrl+Alt+K",
         ["unstack"] = "Ctrl+Alt+Shift+K",
@@ -47,6 +50,16 @@ public sealed record Settings
     public static Settings Defaults => new();
 }
 
+/// <summary>A shortcut a settings migration moved from an old default to the new one.</summary>
+public sealed record MovedShortcut(HotkeyAction Action, Hotkey From, Hotkey To);
+
+/// <param name="Moved">Shortcuts moved by a migration that was written back (so this is reported once).</param>
+/// <param name="BackupPath">Where a file that couldn't be used was copied (settings.bad.json), when asked for.</param>
+public sealed record SettingsLoad(Settings Settings, string? Error, IReadOnlyList<MovedShortcut>? Moved = null, string? BackupPath = null)
+{
+    public IReadOnlyList<MovedShortcut> Moved { get; init; } = Moved ?? [];
+}
+
 public static class SettingsStore
 {
     private static readonly JsonSerializerOptions Options = new()
@@ -58,7 +71,24 @@ public static class SettingsStore
 
     public static string Serialize(Settings s) => JsonSerializer.Serialize(s, Options);
 
+    public const int CurrentVersion = 3;
+
+    /// <summary>The name of the copy kept of a settings file that couldn't be used.</summary>
+    public const string BadFileName = "settings.bad.json";
+
     public static (Settings Settings, string? Error) Load(string path, Settings fallback)
+    {
+        var r = LoadDetailed(path, fallback);
+        return (r.Settings, r.Error);
+    }
+
+    /// <summary>
+    /// Loads settings.json: a missing file is written with the defaults; an older version is migrated (shortcuts still
+    /// on an old default move to the new one, see <see cref="MovedShortcut"/>) and written back. A file that can't be
+    /// read or used gives <paramref name="fallback"/> and an error; with <paramref name="backUpBadFile"/> it is first
+    /// copied to settings.bad.json next to it, so a later save can't lose it.
+    /// </summary>
+    public static SettingsLoad LoadDetailed(string path, Settings fallback, bool backUpBadFile = false)
     {
         if (!File.Exists(path))
         {
@@ -71,26 +101,32 @@ public static class SettingsStore
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                return (defaults, $"Could not write default settings to {path}: {ex.Message}");
+                return new(defaults, $"Could not write default settings to {path}: {ex.Message}");
             }
-            return (defaults, null);
+            return new(defaults, null);
         }
 
+        SettingsLoad Bad(string error) => new(fallback, error, BackupPath: backUpBadFile ? BackUp(path) : null);
+
         Settings? loaded;
-        bool isV1;
+        int version;
         try
         {
             var text = File.ReadAllText(path);
             loaded = JsonSerializer.Deserialize<Settings>(text, Options);
             using var doc = JsonDocument.Parse(text);
-            isV1 = doc.RootElement.ValueKind == JsonValueKind.Object
-                && !doc.RootElement.EnumerateObject().Any(p => string.Equals(p.Name, "version", StringComparison.OrdinalIgnoreCase));
+            version = 1;
+            if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                foreach (var p in doc.RootElement.EnumerateObject())
+                    if (string.Equals(p.Name, "version", StringComparison.OrdinalIgnoreCase))
+                        version = p.Value.TryGetInt32(out var v) ? v : CurrentVersion;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            return (fallback, $"Could not read settings file {path}: {ex.Message}");
+            // An IOException may be another app holding the file: a copy is still worth trying.
+            return Bad($"Could not read settings file {path}: {ex.Message}");
         }
-        if (loaded is null) return (fallback, $"Settings file {path} is empty or null.");
+        if (loaded is null) return Bad($"Settings file {path} is empty or null.");
 
         var merged = loaded with
         {
@@ -100,20 +136,44 @@ public static class SettingsStore
         };
 
         var error = Validate(merged);
-        if (error is not null) return (fallback, error);
+        if (error is not null) return Bad(error);
 
-        if (isV1)
+        if (version >= CurrentVersion) return new(merged, null);
+
+        // Only keys the file really had can "move": a key it lacked already got the new default from MergeHotkeys.
+        var stored = loaded.Hotkeys ?? [];
+        var moved = new List<MovedShortcut>();
+        var hotkeys = merged.Hotkeys;
+        if (version < 2) hotkeys = Migrate(hotkeys, V1Defaults, stored, moved);
+        hotkeys = Migrate(hotkeys, V2Defaults, stored, moved);
+        merged = merged with { Version = CurrentVersion, Hotkeys = hotkeys };
+        var migratedError = Validate(merged);
+        if (migratedError is not null) return Bad(migratedError);
+        try
         {
-            merged = merged with { Version = 2, Hotkeys = MigrateV1Hotkeys(merged.Hotkeys) };
-            var migratedError = Validate(merged);
-            if (migratedError is not null) return (fallback, migratedError);
-            try { WriteAtomic(path, Serialize(merged)); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // The migrated values still apply this run; the next load migrates again.
-            }
+            WriteAtomic(path, Serialize(merged));
         }
-        return (merged, null);
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The migrated values still apply this run; the next load migrates (and reports the moves) again.
+            return new(merged, null);
+        }
+        return new(merged, null, moved);
+    }
+
+    /// <summary>Copies a settings file that couldn't be used to settings.bad.json; null if that failed too.</summary>
+    private static string? BackUp(string path)
+    {
+        var backup = Path.Combine(Path.GetDirectoryName(path) ?? ".", BadFileName);
+        try
+        {
+            File.Copy(path, backup, overwrite: true);
+            return backup;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Writes the settings atomically (a temp file, then a replace). Throws IOException / UnauthorizedAccessException.</summary>
@@ -131,20 +191,27 @@ public static class SettingsStore
         ("stackLeft", "Ctrl+Alt+S"), ("unstack", "Ctrl+Alt+Shift+S"),
     ];
 
-    private static Dictionary<string, string> MigrateV1Hotkeys(Dictionary<string, string> hotkeys)
+    /// <summary>v2 → v3: Ctrl+Alt+letter is AltGr+letter on many keyboards (Polish AltGr+N types "ń").</summary>
+    private static readonly (string Key, string Old)[] V2Defaults = [("sendToNextMonitor", "Ctrl+Alt+N")];
+
+    private static Dictionary<string, string> Migrate(Dictionary<string, string> hotkeys, (string Key, string Old)[] olds,
+        Dictionary<string, string> stored, List<MovedShortcut> moved)
     {
         var fresh = Settings.Defaults.Hotkeys;
         var result = new Dictionary<string, string>(hotkeys);
-        foreach (var (key, old) in V1Defaults)
+        foreach (var (key, old) in olds)
         {
+            if (!stored.Keys.Any(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase))) continue;
             // Compare parsed keys, so "Ctrl + Alt + Up", "Alt+Ctrl+Up" and "Control+Alt+Up" all count as the old default.
-            if (!result.TryGetValue(key, out var stored)) continue;
-            if (!HotkeyParser.TryParse(stored, out var storedKey, out _)) continue;
+            if (!result.TryGetValue(key, out var value)) continue;
+            if (!HotkeyParser.TryParse(value, out var storedKey, out _)) continue;
             if (!HotkeyParser.TryParse(old, out var oldKey, out _) || storedKey != oldKey) continue;
             if (!HotkeyParser.TryParse(fresh[key], out var newKey, out _)) continue;
             // Never create a collision: if another action already holds the new key, keep the old one.
             var taken = result.Any(kv => kv.Key != key && HotkeyParser.TryParse(kv.Value, out var k, out _) && k == newKey);
-            if (!taken) result[key] = fresh[key];
+            if (taken) continue;
+            result[key] = fresh[key];
+            if (Enum.TryParse<HotkeyAction>(key, ignoreCase: true, out var action)) moved.Add(new(action, oldKey, newKey));
         }
         return result;
     }

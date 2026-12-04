@@ -5,15 +5,16 @@ public static class Carousel
 {
     public const double FlickVelocity = 1200;
 
-    public static double Clamp(double offset, int maxScroll) => Math.Clamp(offset, 0, Math.Max(0, maxScroll));
+    public static double Clamp(double offset, int maxScroll) =>
+        double.IsNaN(offset) ? 0 : Math.Clamp(offset, 0, Math.Max(0, maxScroll));
 
     /// <summary>
-    /// Where a released scroll settles: the column start nearest <paramref name="offset"/>, one more column along the
+    /// Where a released scroll settles: the column start nearest <paramref name="offset"/> (<paramref name="columnXs"/> are the true strip-space x's), one more column along the
     /// motion on a flick (positive velocity grows the offset). FocusIndex is the column whose center is nearest the
     /// screen center at the target, or -1 for an empty strip.
     /// </summary>
     public static (double Offset, int FocusIndex) SettleTarget(IReadOnlyList<int> columnStarts,
-        IReadOnlyList<int> columnWidths, int workWidth, double offset, double velocityPxPerSec, int maxScroll)
+        IReadOnlyList<int> columnXs, IReadOnlyList<int> columnWidths, int workWidth, double offset, double velocityPxPerSec, int maxScroll)
     {
         int n = columnStarts.Count;
         if (n == 0) return (0, -1);
@@ -39,8 +40,7 @@ public static class Carousel
         double best = double.MaxValue;
         for (int i = 0; i < n; i++)
         {
-            // Approximates the column's strip-space x by its start (x - gap; exact unless clamped at the end).
-            double c = columnStarts[i] + columnWidths[i] / 2.0 - target;
+            double c = columnXs[i] + columnWidths[i] / 2.0 - target;
             double d = Math.Abs(c - center);
             if (d < best) { best = d; focus = i; }
         }

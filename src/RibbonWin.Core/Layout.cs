@@ -56,7 +56,7 @@ public static class Layout
             if (ws[f] + 2 * g > W || xs[f] - g < scroll) scroll = xs[f] - g;
             else if (xs[f] + ws[f] + g > scroll + W) scroll = xs[f] + ws[f] + g - W;
         }
-        scroll = Math.Clamp(scroll, 0, Math.Max(0, total - W));
+        scroll = Math.Clamp(scroll, 0, MaxOf(total, W));
         strip.ScrollOffset = scroll;
         return Place(strip, workArea, s, edges, xs, ws, scroll);
     }
@@ -71,8 +71,9 @@ public static class Layout
         edges ??= StripEdges.Free;
         if (strip.Columns.Count == 0) return Array.Empty<WindowPlacement>();
         var (xs, ws, total) = Measure(strip, workArea.Width, s.Gap);
-        int max = Math.Max(0, total - workArea.Width);
-        int scroll = (int)Math.Clamp(Math.Round(scrollOffset, MidpointRounding.AwayFromZero), 0, max);
+        int max = MaxOf(total, workArea.Width);
+        double clean = double.IsNaN(scrollOffset) ? 0 : scrollOffset;
+        int scroll = (int)Math.Clamp(Math.Round(clean, MidpointRounding.AwayFromZero), 0, max);
         return Place(strip, workArea, s, edges, xs, ws, scroll);
     }
 
@@ -81,7 +82,7 @@ public static class Layout
     {
         if (strip.Columns.Count == 0) return 0;
         var (_, _, total) = Measure(strip, workArea.Width, s.Gap);
-        return Math.Max(0, total - workArea.Width);
+        return MaxOf(total, workArea.Width);
     }
 
     /// <summary>Per column, the scroll offset that puts it at the left edge (its x minus the gap), clamped to MaxScroll.</summary>
@@ -89,11 +90,15 @@ public static class Layout
     {
         if (strip.Columns.Count == 0) return Array.Empty<int>();
         var (xs, _, total) = Measure(strip, workArea.Width, s.Gap);
-        int max = Math.Max(0, total - workArea.Width);
+        int max = MaxOf(total, workArea.Width);
         var starts = new int[xs.Length];
         for (int i = 0; i < xs.Length; i++) starts[i] = Math.Clamp(xs[i] - s.Gap, 0, max);
         return starts;
     }
+
+    /// <summary>The true strip-space x of each column (before any scroll offset).</summary>
+    public static IReadOnlyList<int> ColumnXs(Strip strip, Rect workArea, LayoutSettings s) =>
+        strip.Columns.Count == 0 ? Array.Empty<int>() : Measure(strip, workArea.Width, s.Gap).xs;
 
     private static IReadOnlyList<WindowPlacement> Place(Strip strip, Rect workArea, LayoutSettings s,
         StripEdges edges, int[] xs, int[] ws, int scroll)
@@ -139,6 +144,8 @@ public static class Layout
             if (stripX < xs[i] + ws[i] + s.Gap / 2) return i;
         return cols.Count - 1;
     }
+
+    private static int MaxOf(int total, int workWidth) => Math.Max(0, total - workWidth);
 
     private static (int[] xs, int[] ws, int total) Measure(Strip strip, int workWidth, int gap)
     {

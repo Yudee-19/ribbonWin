@@ -303,4 +303,16 @@ public class LayoutTests
     public void ColumnStarts_ThreeHalves_Are_0_956_956() =>
         Assert.Equal(new[] { 0, 956, 956 },
             Layout.ColumnStarts(Make((1, .5, true), (2, .5, false), (3, .5, false)), Work, S));
+
+    [Fact]
+    public void ColumnXs_ThreeHalves_AreTrueStripX() =>
+        Assert.Equal(new[] { 8, 964, 1920 },
+            Layout.ColumnXs(Make((1, .5, true), (2, .5, false), (3, .5, false)), Work, S));
+
+    [Fact]
+    public void ComputeAt_NaN_TreatedAsZero()
+    {
+        var strip = Make((1, .5, true), (2, .5, false), (3, .5, false));
+        Assert.Equal(Layout.ComputeAt(strip, Work, S, null, 0), Layout.ComputeAt(strip, Work, S, null, double.NaN));
+    }
 }

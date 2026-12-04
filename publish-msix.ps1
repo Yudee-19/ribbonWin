@@ -24,7 +24,7 @@ if (Test-Path -LiteralPath $out) {
     Get-ChildItem -LiteralPath $out -Recurse -Filter '*.msix' | ForEach-Object { Remove-Item -LiteralPath $_.FullName }
 }
 
-& $dotnet publish src/RibbonWin -c Release -p:RibbonWinMsix=true "-p:AppxPackageDir=$out\"
+& $dotnet publish src/RibbonWin -c Release -p:RibbonWinMsix=true "-p:AppxPackageDir=$out/"
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE" }
 
 $msix = Get-ChildItem -LiteralPath $out -Recurse -Filter '*.msix' | Where-Object { $_.Name -notlike '*_TestSigned.msix' } | Select-Object -First 1

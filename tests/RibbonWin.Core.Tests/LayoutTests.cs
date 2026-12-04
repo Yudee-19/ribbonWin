@@ -315,4 +315,120 @@ public class LayoutTests
         var strip = Make((1, .5, true), (2, .5, false), (3, .5, false));
         Assert.Equal(Layout.ComputeAt(strip, Work, S, null, 0), Layout.ComputeAt(strip, Work, S, null, double.NaN));
     }
+
+    // ---- Stacks: geometry per group (the group's first column width), windows split the height ----
+
+    /// <summary>Halves 1..n, focus on <paramref name="focus"/>, then each of <paramref name="stack"/> stacked into its left.</summary>
+    private static Strip Stacked(int count, nint focus, params nint[] stack)
+    {
+        var s = new Strip();
+        for (int i = 1; i <= count; i++) s.Append(new Column(i, .5), focus: false);
+        foreach (var h in stack) s.StackIntoLeft(h);
+        s.Focus(focus);
+        return s;
+    }
+
+    private static Rect RectOf(IReadOnlyList<WindowPlacement> p, nint h) => p.Single(x => x.Hwnd == h).Rect;
+
+    [Fact]
+    public void Stack_TwoHalves_SplitsHeightOfFirstGroup()
+    {
+        var strip = Stacked(3, 1, 2); // [1* 2] [3]
+        var p = Layout.Compute(strip, Work, S);
+        Assert.Equal(3, p.Count);
+        Assert.Equal(new Rect(8, 8, 948, 508), RectOf(p, 1));   // (1040 - 16 - 8) / 2 = 508
+        Assert.Equal(new Rect(8, 524, 948, 508), RectOf(p, 2));
+        Assert.Equal(new Rect(964, 8, 948, 1024), RectOf(p, 3));
+        Assert.Equal(0, strip.ScrollOffset);
+    }
+
+    [Fact]
+    public void Stack_OfThree_LastAbsorbsRounding()
+    {
+        var strip = Stacked(3, 1, 2, 3); // [1* 2 3]: (1040 - 16 - 16) / 3 = 336
+        var p = Layout.Compute(strip, Work, S);
+        Assert.Equal(new Rect(8, 8, 948, 336), RectOf(p, 1));
+        Assert.Equal(new Rect(8, 352, 948, 336), RectOf(p, 2));
+        Assert.Equal(new Rect(8, 696, 948, 336), RectOf(p, 3));
+        Assert.Equal(1032, RectOf(p, 3).Bottom);
+
+        var odd = Layout.Compute(strip, new Rect(0, 0, 1920, 1041), S);
+        Assert.Equal(new Rect(8, 696, 948, 337), RectOf(odd, 3)); // 1009 = 3 * 336 + 1
+    }
+
+    [Fact]
+    public void Stack_FocusInStack_ScrollsToItsGroup()
+    {
+        var strip = Stacked(4, 4, 4); // [1] [2] [3 4*]
+        var p = Layout.Compute(strip, Work, S);
+        Assert.Equal(956, strip.ScrollOffset);
+        Assert.Equal(new Rect(964, 524, 948, 508), RectOf(p, 4));
+        Assert.Equal(new Rect(964, 8, 948, 508), RectOf(p, 3));
+    }
+
+    [Fact]
+    public void ComputeAt_WithStacks_MatchesCompute()
+    {
+        var strip = Stacked(4, 4, 2); // [1 2] [3] [4*]
+        var expected = Layout.Compute(strip, Work, S);
+        Assert.Equal(956, strip.ScrollOffset);
+        Assert.Equal(expected, Layout.ComputeAt(strip, Work, S, null, strip.ScrollOffset));
+    }
+
+    [Fact]
+    public void MaxScroll_CountsGroupsNotWindows()
+    {
+        Assert.Equal(0, Layout.MaxScroll(Stacked(3, 1, 2), Work, S));
+        Assert.Equal(956, Layout.MaxScroll(Stacked(4, 1, 2), Work, S));
+    }
+
+    [Fact]
+    public void ColumnStarts_PerGroup()
+    {
+        var strip = Stacked(4, 1, 2); // [1 2] [3] [4]
+        Assert.Equal(new[] { 0, 956, 956 }, Layout.ColumnStarts(strip, Work, S));
+        Assert.Equal(new[] { 8, 964, 1920 }, Layout.ColumnXs(strip, Work, S));
+        Assert.Equal(new[] { 948, 948, 948 }, Layout.ColumnWidths(strip, Work, S));
+    }
+
+    [Fact]
+    public void DropIndex_PerGroup()
+    {
+        var strip = Stacked(4, 1, 2); // [1 2] [3] [4]
+        Assert.Equal(0, Layout.DropIndex(strip, Work, S, 100));
+        Assert.Equal(1, Layout.DropIndex(strip, Work, S, 1000));
+        Assert.Equal(2, Layout.DropIndex(strip, Work, S, 5000));
+    }
+
+    [Fact]
+    public void GroupOf_ReturnsTheGroupsWindows()
+    {
+        var strip = Stacked(4, 1, 3); // [1] [2 3] [4]
+        Assert.Equal(new nint[] { 2, 3 }, Layout.GroupOf(strip, 1).Select(c => c.Hwnd).ToArray());
+        Assert.Empty(Layout.GroupOf(strip, 5));
+    }
+
+    [Fact]
+    public void Stack_UsesGroupsFirstWidth()
+    {
+        var strip = Stacked(3, 1, 2);
+        strip.Columns[2].Width = 1;
+        strip.Columns[0].Width = 1; // the whole group
+        var p = Layout.Compute(strip, Work, S);
+        Assert.Equal(new Rect(8, 8, 1904, 508), RectOf(p, 1));
+        Assert.Equal(new Rect(8, 524, 1904, 508), RectOf(p, 2));
+    }
+
+    [Fact]
+    public void SharedRightEdge_StackPastTheEdge_EachWindowParkedWithItsOwnHeight()
+    {
+        var strip = Stacked(3, 1, 3); // [1*] [2 3]
+        strip.Append(new Column(4, .5), focus: false);
+        strip.StackIntoLeft(4);       // [1*] [2 3 4]
+        strip.Insert(new Column(5, .5), 1, focus: false); // [1*] [5] [2 3 4]: the stack is past the right edge
+        var p = Layout.Compute(strip, Work, S, RightShared);
+        Assert.Equal(new WindowPlacement(2, new Rect(8, 1088, 948, 336), Parked: true), p.Single(x => x.Hwnd == 2));
+        Assert.Equal(new WindowPlacement(4, new Rect(8, 1088, 948, 336), Parked: true), p.Single(x => x.Hwnd == 4));
+        Assert.False(p.Single(x => x.Hwnd == 5).Parked);
+    }
 }

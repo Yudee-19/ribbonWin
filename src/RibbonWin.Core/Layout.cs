@@ -39,26 +39,30 @@ public sealed record StripEdges(bool LeftShared, bool RightShared, Parking? Park
 
 public static class Layout
 {
+    /// <summary>
+    /// Places every window of the strip, scrolling minimally so the focused window's group (stack) is fully in
+    /// view. Geometry is per group: its first column's width; a group of k windows splits the height equally.
+    /// </summary>
     /// <param name="edges">Which edges border another monitor; null means none (<see cref="StripEdges.Free"/>).</param>
     public static IReadOnlyList<WindowPlacement> Compute(Strip strip, Rect workArea, LayoutSettings s, StripEdges? edges = null)
     {
         edges ??= StripEdges.Free;
-        var cols = strip.Columns;
-        if (cols.Count == 0) return Array.Empty<WindowPlacement>();
+        if (strip.Columns.Count == 0) return Array.Empty<WindowPlacement>();
 
         int W = workArea.Width, g = s.Gap;
-        var (xs, ws, total) = Measure(strip, W, g);
+        var m = Measure(strip, W, g);
 
         int scroll = strip.ScrollOffset;
-        int f = strip.FocusIndex;
+        int f = strip.Focused is { } focused ? strip.GroupIndexOf(focused.Hwnd) : -1;
         if (f >= 0)
         {
-            if (ws[f] + 2 * g > W || xs[f] - g < scroll) scroll = xs[f] - g;
-            else if (xs[f] + ws[f] + g > scroll + W) scroll = xs[f] + ws[f] + g - W;
+            int x = m.Xs[f], w = m.Ws[f];
+            if (w + 2 * g > W || x - g < scroll) scroll = x - g;
+            else if (x + w + g > scroll + W) scroll = x + w + g - W;
         }
-        scroll = Math.Clamp(scroll, 0, MaxOf(total, W));
+        scroll = Math.Clamp(scroll, 0, MaxOf(m.Total, W));
         strip.ScrollOffset = scroll;
-        return Place(strip, workArea, s, edges, xs, ws, scroll);
+        return Place(strip, workArea, s, edges, m, scroll);
     }
 
     /// <summary>
@@ -70,57 +74,82 @@ public static class Layout
     {
         edges ??= StripEdges.Free;
         if (strip.Columns.Count == 0) return Array.Empty<WindowPlacement>();
-        var (xs, ws, total) = Measure(strip, workArea.Width, s.Gap);
-        int max = MaxOf(total, workArea.Width);
+        var m = Measure(strip, workArea.Width, s.Gap);
+        int max = MaxOf(m.Total, workArea.Width);
         double clean = double.IsNaN(scrollOffset) ? 0 : scrollOffset;
         int scroll = (int)Math.Clamp(Math.Round(clean, MidpointRounding.AwayFromZero), 0, max);
-        return Place(strip, workArea, s, edges, xs, ws, scroll);
+        return Place(strip, workArea, s, edges, m, scroll);
     }
 
     /// <summary>The largest scroll offset: the strip's end meets the right edge (0 when everything fits).</summary>
     public static int MaxScroll(Strip strip, Rect workArea, LayoutSettings s)
     {
         if (strip.Columns.Count == 0) return 0;
-        var (_, _, total) = Measure(strip, workArea.Width, s.Gap);
-        return MaxOf(total, workArea.Width);
+        return MaxOf(Measure(strip, workArea.Width, s.Gap).Total, workArea.Width);
     }
 
-    /// <summary>Per column, the scroll offset that puts it at the left edge (its x minus the gap), clamped to MaxScroll.</summary>
+    /// <summary>
+    /// Per group (stack), the scroll offset that puts it at the left edge (its x minus the gap), clamped to
+    /// MaxScroll. Indexes are group indexes (<see cref="Strip.Groups"/>), as in <see cref="Carousel.SettleTarget"/>.
+    /// </summary>
     public static IReadOnlyList<int> ColumnStarts(Strip strip, Rect workArea, LayoutSettings s)
     {
         if (strip.Columns.Count == 0) return Array.Empty<int>();
-        var (xs, _, total) = Measure(strip, workArea.Width, s.Gap);
-        int max = MaxOf(total, workArea.Width);
-        var starts = new int[xs.Length];
-        for (int i = 0; i < xs.Length; i++) starts[i] = Math.Clamp(xs[i] - s.Gap, 0, max);
+        var m = Measure(strip, workArea.Width, s.Gap);
+        int max = MaxOf(m.Total, workArea.Width);
+        var starts = new int[m.Xs.Length];
+        for (int i = 0; i < starts.Length; i++) starts[i] = Math.Clamp(m.Xs[i] - s.Gap, 0, max);
         return starts;
     }
 
-    /// <summary>The true strip-space x of each column (before any scroll offset).</summary>
+    /// <summary>The true strip-space x of each group (before any scroll offset).</summary>
     public static IReadOnlyList<int> ColumnXs(Strip strip, Rect workArea, LayoutSettings s) =>
-        strip.Columns.Count == 0 ? Array.Empty<int>() : Measure(strip, workArea.Width, s.Gap).xs;
+        strip.Columns.Count == 0 ? Array.Empty<int>() : Measure(strip, workArea.Width, s.Gap).Xs;
+
+    /// <summary>The pixel width of each group.</summary>
+    public static IReadOnlyList<int> ColumnWidths(Strip strip, Rect workArea, LayoutSettings s) =>
+        strip.Columns.Count == 0 ? Array.Empty<int>() : Measure(strip, workArea.Width, s.Gap).Ws;
+
+    /// <summary>The windows of group <paramref name="groupIndex"/>, top to bottom; empty if out of range.</summary>
+    public static IReadOnlyList<Column> GroupOf(Strip strip, int groupIndex)
+    {
+        var groups = strip.Groups;
+        if (groupIndex < 0 || groupIndex >= groups.Count) return Array.Empty<Column>();
+        var g = groups[groupIndex];
+        return strip.Columns.Skip(g.Start).Take(g.Count).ToArray();
+    }
 
     private static IReadOnlyList<WindowPlacement> Place(Strip strip, Rect workArea, LayoutSettings s,
-        StripEdges edges, int[] xs, int[] ws, int scroll)
+        StripEdges edges, Measured m, int scroll)
     {
         var cols = strip.Columns;
         int g = s.Gap;
         var result = new List<WindowPlacement>(cols.Count);
-        int height = workArea.Height - 2 * g;
-        for (int i = 0; i < cols.Count; i++)
+        int full = workArea.Height - 2 * g;
+        for (int gi = 0; gi < m.Groups.Count; gi++)
         {
-            int screenX = workArea.X + xs[i] - scroll;
+            var group = m.Groups[gi];
+            int w = m.Ws[gi];
+            int screenX = workArea.X + m.Xs[gi] - scroll;
             bool pastLeft = edges.LeftShared && screenX < workArea.X;
-            bool pastRight = !pastLeft && edges.RightShared && screenX + ws[i] > workArea.Right;
-            if ((pastLeft || pastRight) && edges.Parking?.Find(pastLeft, ws[i], height, workArea) is { } parked)
-            {
-                result.Add(new WindowPlacement(cols[i].Hwnd, parked, Parked: true));
-                continue;
-            }
+            bool pastRight = !pastLeft && edges.RightShared && screenX + w > workArea.Right;
             // Free edge, or no safe parking spot: the sliver (never strand a window out of reach).
-            int placedX = Math.Min(Math.Max(screenX, workArea.X + s.EdgeSliver - ws[i]), workArea.Right - s.EdgeSliver);
-            result.Add(new WindowPlacement(cols[i].Hwnd, new Rect(placedX, workArea.Y + g, ws[i], height),
-                Parked: pastLeft || pastRight));
+            int placedX = Math.Min(Math.Max(screenX, workArea.X + s.EdgeSliver - w), workArea.Right - s.EdgeSliver);
+
+            int k = group.Count;
+            int each = (full - (k - 1) * g) / k;
+            for (int j = 0; j < k; j++)
+            {
+                var hwnd = cols[group.Start + j].Hwnd;
+                int y = workArea.Y + g + j * (each + g);
+                int height = j == k - 1 ? workArea.Y + g + full - y : each; // the last absorbs rounding
+                if ((pastLeft || pastRight) && edges.Parking?.Find(pastLeft, w, height, workArea) is { } parked)
+                {
+                    result.Add(new WindowPlacement(hwnd, parked, Parked: true));
+                    continue;
+                }
+                result.Add(new WindowPlacement(hwnd, new Rect(placedX, y, w, height), Parked: pastLeft || pastRight));
+            }
         }
         return result;
     }
@@ -133,32 +162,36 @@ public static class Layout
         Func<nint, Rect> currentBounds, Func<nint, bool> isHung) =>
         placements.Where(p => currentBounds(p.Hwnd) != p.Rect && !isHung(p.Hwnd)).ToList();
 
+    /// <summary>The group (stack) index under a drop at <paramref name="dropCenterScreenX"/>, for <see cref="Strip.MoveTo"/>.</summary>
     public static int DropIndex(Strip strip, Rect workArea, LayoutSettings s, int dropCenterScreenX)
     {
-        var cols = strip.Columns;
-        if (cols.Count == 0) return 0;
+        if (strip.Columns.Count == 0) return 0;
 
-        var (xs, ws, _) = Measure(strip, workArea.Width, s.Gap);
+        var m = Measure(strip, workArea.Width, s.Gap);
         int stripX = dropCenterScreenX - workArea.X + strip.ScrollOffset;
-        for (int i = 0; i < cols.Count; i++)
-            if (stripX < xs[i] + ws[i] + s.Gap / 2) return i;
-        return cols.Count - 1;
+        for (int i = 0; i < m.Xs.Length; i++)
+            if (stripX < m.Xs[i] + m.Ws[i] + s.Gap / 2) return i;
+        return m.Xs.Length - 1;
     }
 
     private static int MaxOf(int total, int workWidth) => Math.Max(0, total - workWidth);
 
-    private static (int[] xs, int[] ws, int total) Measure(Strip strip, int workWidth, int gap)
+    /// <summary>Per group: its x in strip space and pixel width (from its first column); and the strip's total width.</summary>
+    private sealed record Measured(IReadOnlyList<ColumnGroup> Groups, int[] Xs, int[] Ws, int Total);
+
+    private static Measured Measure(Strip strip, int workWidth, int gap)
     {
         var cols = strip.Columns;
-        var xs = new int[cols.Count];
-        var ws = new int[cols.Count];
+        var groups = strip.Groups;
+        var xs = new int[groups.Count];
+        var ws = new int[groups.Count];
         int x = gap;
-        for (int i = 0; i < cols.Count; i++)
+        for (int i = 0; i < groups.Count; i++)
         {
-            ws[i] = WidthSteps.ColumnPixelWidth(cols[i].Width, workWidth, gap);
+            ws[i] = WidthSteps.ColumnPixelWidth(cols[groups[i].Start].Width, workWidth, gap);
             xs[i] = x;
             x += ws[i] + gap;
         }
-        return (xs, ws, x);
+        return new Measured(groups, xs, ws, x);
     }
 }

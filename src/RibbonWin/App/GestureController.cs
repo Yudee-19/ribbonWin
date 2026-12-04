@@ -91,6 +91,17 @@ internal sealed class GestureController : IDisposable
     public void ApplySettings(Settings settings)
     {
         _settings = settings;
+        // Re-evaluate the wheel hook (altWheel may have changed) even when the active state didn't.
+        if (_active && (_wheel is null) == settings.AltWheel)
+        {
+            if (_wheel is null) InstallWheel();
+            else
+            {
+                if (_mode != Mode.Idle && _fromWheel) Abort();
+                _wheel.Dispose();
+                _wheel = null;
+            }
+        }
         Refresh();
     }
 
@@ -106,6 +117,14 @@ internal sealed class GestureController : IDisposable
         _timer.Dispose();
     }
 
+    private void InstallWheel()
+    {
+        _wheel = new WheelHook(_context);
+        _wheel.SetSlidableAreas(_tiler.SlidableAreas);
+        _wheel.Scrolled += OnScrolled;
+        _wheel.Enabled = true;
+    }
+
     /// <summary>Registers / unregisters raw input and installs / uninstalls the mouse hook to match Pause and <c>gestures</c>.</summary>
     private void Refresh()
     {
@@ -117,11 +136,8 @@ internal sealed class GestureController : IDisposable
             _recognizer = new GestureRecognizer(); // no half-finished gesture from before a pause
             _vertical = new VerticalSwipe(); // a down before the pause says nothing about the desktop now
             bool touchpad = _reader.Start();
-            _wheel = new WheelHook(_context);
-            _wheel.SetSlidableAreas(_tiler.SlidableAreas);
-            _wheel.Scrolled += OnScrolled;
-            _wheel.Enabled = true;
-            Log.Info(touchpad ? "Gestures on." : "Gestures on (no Precision Touchpad: Alt+scroll only).");
+            if (_settings.AltWheel) InstallWheel();
+            Log.Info(touchpad ? "Gestures on." : _settings.AltWheel ? "Gestures on (no Precision Touchpad: Alt+scroll only)." : "Gestures on (no Precision Touchpad).");
         }
         else
         {

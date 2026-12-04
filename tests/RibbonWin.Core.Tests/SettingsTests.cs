@@ -133,6 +133,64 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal("Ctrl+Alt+A", s.Hotkeys["focusLeft"]);
         Assert.Equal("Ctrl+Alt+Shift+4", s.Hotkeys["layoutFour"]);
         Assert.Equal("Ctrl+Alt+Shift+Backspace", s.Hotkeys["layoutBack"]);
-        Assert.Equal("Ctrl+Alt+S", s.Hotkeys["stackLeft"]);
+        Assert.Equal("Ctrl+Alt+K", s.Hotkeys["stackLeft"]);
+    }
+
+    [Fact]
+    public void Load_V1_MigratesOnlyOldDefaults()
+    {
+        var path = WriteFile("""{ "hotkeys": { "focusUp": "Ctrl+Alt+Up", "focusDown": "ctrl+alt+down", "stackLeft": "Ctrl+Alt+S", "unstack": "Ctrl+Alt+Shift+S", "focusLeft": "Ctrl+Alt+Left" } }""");
+        var (s, err) = SettingsStore.Load(path, Settings.Defaults);
+        Assert.Null(err);
+        Assert.Equal(2, s.Version);
+        Assert.Equal("Ctrl+Alt+Shift+Up", s.Hotkeys["focusUp"]);
+        Assert.Equal("Ctrl+Alt+Shift+Down", s.Hotkeys["focusDown"]);
+        Assert.Equal("Ctrl+Alt+K", s.Hotkeys["stackLeft"]);
+        Assert.Equal("Ctrl+Alt+Shift+K", s.Hotkeys["unstack"]);
+        Assert.Equal("Ctrl+Alt+Left", s.Hotkeys["focusLeft"]);
+        // Written back, with a version, and loading again changes nothing.
+        var text = File.ReadAllText(path);
+        Assert.Contains("\"version\": 2", text);
+        Assert.False(File.Exists(path + ".tmp"));
+        var (again, _) = SettingsStore.Load(path, Settings.Defaults);
+        Assert.Equal(s.Hotkeys, again.Hotkeys);
+    }
+
+    [Fact]
+    public void Load_V1_KeepsUserChanged()
+    {
+        var path = WriteFile("""{ "hotkeys": { "focusUp": "Ctrl+Alt+U", "stackLeft": "Ctrl+Alt+S" } }""");
+        var (s, _) = SettingsStore.Load(path, Settings.Defaults);
+        Assert.Equal("Ctrl+Alt+U", s.Hotkeys["focusUp"]);
+        Assert.Equal("Ctrl+Alt+K", s.Hotkeys["stackLeft"]);
+        Assert.Equal("Ctrl+Alt+Shift+Down", s.Hotkeys["focusDown"]); // absent -> new default
+    }
+
+    [Fact]
+    public void Load_V2_DoesNotMigrate()
+    {
+        var path = WriteFile("""{ "version": 2, "hotkeys": { "focusUp": "Ctrl+Alt+Up" } }""");
+        var (s, _) = SettingsStore.Load(path, Settings.Defaults);
+        Assert.Equal("Ctrl+Alt+Up", s.Hotkeys["focusUp"]);
+    }
+
+    [Fact]
+    public void Defaults_NoDuplicates()
+    {
+        var (ok, errors) = HotkeyParser.ParseAll(Settings.Defaults.Hotkeys);
+        Assert.Empty(errors);
+        Assert.Equal(ok.Count, ok.Values.Distinct().Count());
+        Assert.Equal("Ctrl+Alt+Shift+Up", Settings.Defaults.Hotkeys["focusUp"]);
+    }
+
+    [Fact]
+    public void AltWheel_DefaultTrue_Validated()
+    {
+        Assert.True(Settings.Defaults.AltWheel);
+        var (s, err) = SettingsStore.Load(WriteFile("""{ "version": 2, "altWheel": false }"""), Settings.Defaults);
+        Assert.Null(err);
+        Assert.False(s.AltWheel);
+        var (_, err2) = SettingsStore.Load(WriteFile("""{ "version": 2, "altWheel": "maybe" }"""), Settings.Defaults);
+        Assert.NotNull(err2);
     }
 }

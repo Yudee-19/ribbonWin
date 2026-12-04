@@ -4,6 +4,9 @@ namespace RibbonWin.Core;
 
 public sealed record Settings
 {
+    /// <summary>Settings file version: 1 (no field) used the old default hotkeys; 2 is the current layout.</summary>
+    public int Version { get; init; } = 2;
+    public bool AltWheel { get; init; } = true;
     public int Gap { get; init; } = 8;
     public int EdgeSliver { get; init; } = 12;
     public double DefaultWidth { get; init; } = 0.5;
@@ -20,10 +23,10 @@ public sealed record Settings
         ["cycleWidth"] = "Ctrl+Alt+R",
         ["sendToNextMonitor"] = "Ctrl+Alt+N",
         ["togglePause"] = "Ctrl+Alt+P",
-        ["stackLeft"] = "Ctrl+Alt+S",
-        ["unstack"] = "Ctrl+Alt+Shift+S",
-        ["focusUp"] = "Ctrl+Alt+Up",
-        ["focusDown"] = "Ctrl+Alt+Down",
+        ["stackLeft"] = "Ctrl+Alt+K",
+        ["unstack"] = "Ctrl+Alt+Shift+K",
+        ["focusUp"] = "Ctrl+Alt+Shift+Up",
+        ["focusDown"] = "Ctrl+Alt+Shift+Down",
         ["layoutTwo"] = "Ctrl+Alt+Shift+2",
         ["layoutThree"] = "Ctrl+Alt+Shift+3",
         ["layoutStackLeft"] = "Ctrl+Alt+Shift+[",
@@ -74,9 +77,14 @@ public static class SettingsStore
         }
 
         Settings? loaded;
+        bool isV1;
         try
         {
-            loaded = JsonSerializer.Deserialize<Settings>(File.ReadAllText(path), Options);
+            var text = File.ReadAllText(path);
+            loaded = JsonSerializer.Deserialize<Settings>(text, Options);
+            using var doc = JsonDocument.Parse(text);
+            isV1 = doc.RootElement.ValueKind == JsonValueKind.Object
+                && !doc.RootElement.EnumerateObject().Any(p => string.Equals(p.Name, "version", StringComparison.OrdinalIgnoreCase));
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
@@ -92,7 +100,42 @@ public static class SettingsStore
         };
 
         var error = Validate(merged);
-        return error is null ? (merged, null) : (fallback, error);
+        if (error is not null) return (fallback, error);
+
+        if (isV1)
+        {
+            merged = merged with { Version = 2, Hotkeys = MigrateV1Hotkeys(merged.Hotkeys) };
+            try { WriteAtomic(path, Serialize(merged)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // The migrated values still apply this run; the next load migrates again.
+            }
+        }
+        return (merged, null);
+    }
+
+    /// <summary>v1 → v2: only values still equal to the OLD defaults move to the new defaults; user-changed ones stay.</summary>
+    private static readonly (string Key, string Old)[] V1Defaults =
+    [
+        ("focusUp", "Ctrl+Alt+Up"), ("focusDown", "Ctrl+Alt+Down"),
+        ("stackLeft", "Ctrl+Alt+S"), ("unstack", "Ctrl+Alt+Shift+S"),
+    ];
+
+    private static Dictionary<string, string> MigrateV1Hotkeys(Dictionary<string, string> hotkeys)
+    {
+        var fresh = Settings.Defaults.Hotkeys;
+        var result = new Dictionary<string, string>(hotkeys);
+        foreach (var (key, old) in V1Defaults)
+            if (result.TryGetValue(key, out var v) && string.Equals(v.Trim(), old, StringComparison.OrdinalIgnoreCase))
+                result[key] = fresh[key];
+        return result;
+    }
+
+    private static void WriteAtomic(string path, string content)
+    {
+        var tmp = path + ".tmp";
+        File.WriteAllText(tmp, content);
+        File.Move(tmp, path, overwrite: true);
     }
 
     private static Dictionary<string, string> MergeHotkeys(Dictionary<string, string>? supplied)

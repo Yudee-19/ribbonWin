@@ -53,6 +53,17 @@ internal sealed class WindowQuery(VirtualDesktops desktops)
 
     public bool IsMaximized(nint hwnd) => IsZoomed(hwnd);
 
+    public bool IsMinimized(nint hwnd) => IsIconic(hwnd);
+
+    public bool Exists(nint hwnd) => IsWindow(hwnd);
+
+    /// <summary>False for child windows (event hooks also report those).</summary>
+    public bool IsTopLevel(nint hwnd) => GetAncestor(hwnd, GA_ROOT) == hwnd;
+
+    public nint Foreground() => GetForegroundWindow();
+
+    public CloakKind CloakOf(nint hwnd) => Cloak(hwnd);
+
     public string Title(nint hwnd)
     {
         var len = GetWindowTextLength(hwnd);

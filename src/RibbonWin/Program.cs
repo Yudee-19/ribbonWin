@@ -1,3 +1,5 @@
+using Microsoft.Win32;
+using RibbonWin.App;
 using RibbonWin.Core;
 using RibbonWin.Win32;
 
@@ -15,6 +17,49 @@ internal static class Program
         {
             RunDiagnostics();
             return;
+        }
+
+        using var mutex = new Mutex(true, @"Local\RibbonWin.SingleInstance", out var firstInstance);
+        if (!firstInstance)
+        {
+            TrayApp.ShowOnce("RibbonWin", "RibbonWin is already running.");
+            return;
+        }
+
+        // Before any window exists: unhandled UI exceptions go to ThreadException, not a dialog.
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        // VirtualDesktops posts to this context; installing it now makes it the one Application.Run pumps.
+        SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+
+        var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RibbonWin");
+        var (settings, settingsError) = SettingsStore.Load(Path.Combine(dataDir, "settings.json"), Settings.Defaults);
+
+        TrayApp? app = null;
+        Application.ThreadException += (_, e) =>
+        {
+            Log.Error("Unhandled exception on the UI thread; restoring windows and exiting.", e.Exception);
+            app?.RestoreAll();
+            Application.Exit();
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            Log.Error("Unhandled exception; restoring windows.", e.ExceptionObject as Exception);
+            app?.RestoreAll();
+        };
+        SystemEvents.SessionEnding += (_, _) => app?.RestoreAll();
+        Application.ApplicationExit += (_, _) => app?.RestoreAll();
+
+        Log.Info("Starting.");
+        app = new TrayApp(settings, Path.Combine(dataDir, "settings.json"), Path.Combine(dataDir, "state.json"), settingsError);
+        try
+        {
+            app.Start();
+            Application.Run(app);
+        }
+        finally
+        {
+            app.Dispose();
+            Log.Info("Exited.");
         }
     }
 

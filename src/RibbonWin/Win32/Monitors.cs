@@ -17,6 +17,12 @@ internal static class Monitors
 
     public static MonitorInfo ForWindow(nint hwnd) => Describe(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST));
 
+    public static MonitorInfo UnderCursor()
+    {
+        GetCursorPos(out var p);
+        return Describe(MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST));
+    }
+
     private static MonitorInfo Describe(nint hMonitor)
     {
         var info = new MONITORINFOEX { cbSize = Marshal.SizeOf<MONITORINFOEX>(), szDevice = "" };

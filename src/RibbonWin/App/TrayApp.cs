@@ -1,0 +1,161 @@
+using System.Diagnostics;
+using System.Drawing;
+using RibbonWin.Core;
+using RibbonWin.Win32;
+
+namespace RibbonWin.App;
+
+/// <summary>The tray icon and menu; owns the controller, hotkeys and virtual-desktop watcher.</summary>
+internal sealed class TrayApp : ApplicationContext
+{
+    private const string AppName = "RibbonWin";
+    private const int BalloonMs = 5000;
+    private const int MaxBalloonText = 255;
+
+    private readonly string _settingsPath;
+    private readonly VirtualDesktops _desktops;
+    private readonly TilingController _controller;
+    private readonly HotkeyWindow _hotkeys = new();
+    private readonly NotifyIcon _icon;
+    private readonly nint _iconHandle;
+    private readonly ToolStripMenuItem _pauseItem;
+    private Settings _settings;
+    private bool _disposed;
+
+    /// <param name="settingsError">An error from loading settings at startup, shown as a balloon.</param>
+    public TrayApp(Settings settings, string settingsPath, string statePath, string? settingsError)
+    {
+        _settings = settings;
+        _settingsPath = settingsPath;
+        // Requires the UI thread's WindowsFormsSynchronizationContext (installed in Program.Main).
+        _desktops = new VirtualDesktops(SynchronizationContext.Current
+            ?? throw new InvalidOperationException("TrayApp must be created on the UI thread."));
+        _controller = new TilingController(settings, _desktops, statePath);
+        _hotkeys.Pressed += _controller.OnHotkey;
+
+        _pauseItem = new ToolStripMenuItem("Pause", null, (_, _) => TogglePause());
+        var menu = new ContextMenuStrip();
+        menu.Items.Add(_pauseItem);
+        menu.Items.Add("Reload settings", null, (_, _) => ReloadSettings());
+        menu.Items.Add("Open settings file", null, (_, _) => OpenSettingsFile());
+        menu.Items.Add(new ToolStripMenuItem("Start with Windows") { Enabled = false }); // Task 10
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Quit", null, (_, _) => Quit());
+        menu.Opening += (_, _) => _pauseItem.Text = _controller.Paused ? "Resume" : "Pause";
+
+        var icon = CreateIcon(out _iconHandle);
+        _icon = new NotifyIcon { Icon = icon, Text = AppName, ContextMenuStrip = menu, Visible = true };
+
+        var messages = new List<string>();
+        if (settingsError is not null) messages.Add(settingsError);
+        messages.AddRange(RegisterHotkeys(settings));
+        if (messages.Count > 0) Notify("RibbonWin settings", string.Join(Environment.NewLine, messages));
+    }
+
+    /// <summary>Adopts the existing windows. Separate from the constructor so crash handlers can reach the instance first.</summary>
+    public void Start() => _controller.Start();
+
+    public void RestoreAll() => _controller.RestoreAll();
+
+    public void Notify(string title, string text)
+    {
+        Log.Info($"Notify: {title}: {text}");
+        if (text.Length > MaxBalloonText) text = text[..(MaxBalloonText - 1)] + "…";
+        _icon.ShowBalloonTip(BalloonMs, title, text, ToolTipIcon.Warning);
+    }
+
+    /// <summary>For a second instance: shows a balloon from a temporary tray icon, then returns.</summary>
+    public static void ShowOnce(string title, string text)
+    {
+        using var icon = CreateIcon(out var handle);
+        using var tray = new NotifyIcon { Icon = icon, Text = AppName, Visible = true };
+        using var timer = new System.Windows.Forms.Timer { Interval = BalloonMs };
+        tray.ShowBalloonTip(BalloonMs, title, text, ToolTipIcon.Info);
+        timer.Tick += (_, _) => Application.ExitThread();
+        timer.Start();
+        Application.Run();
+        tray.Visible = false;
+        Native.DestroyIcon(handle);
+    }
+
+    protected override void ExitThreadCore()
+    {
+        _icon.Visible = false;
+        base.ExitThreadCore();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && !_disposed)
+        {
+            _disposed = true;
+            _controller.Dispose();
+            _hotkeys.Dispose();
+            _desktops.Dispose();
+            _icon.Visible = false;
+            _icon.ContextMenuStrip?.Dispose();
+            _icon.Icon?.Dispose();
+            _icon.Dispose();
+            Native.DestroyIcon(_iconHandle);
+        }
+        base.Dispose(disposing);
+    }
+
+    private IReadOnlyList<string> RegisterHotkeys(Settings settings)
+    {
+        var (ok, errors) = HotkeyParser.ParseAll(settings.Hotkeys);
+        return [.. errors, .. _hotkeys.Register(ok)];
+    }
+
+    private void TogglePause()
+    {
+        if (_controller.Paused) _controller.Resume(); else _controller.Pause();
+    }
+
+    private void ReloadSettings()
+    {
+        var (settings, error) = SettingsStore.Load(_settingsPath, _settings);
+        _settings = settings;
+        _controller.ApplySettings(settings);
+        var messages = new List<string>();
+        if (error is not null) messages.Add($"{error} Keeping the previous settings.");
+        messages.AddRange(RegisterHotkeys(settings));
+        if (messages.Count > 0) Notify("RibbonWin settings", string.Join(Environment.NewLine, messages));
+    }
+
+    private void OpenSettingsFile()
+    {
+        try
+        {
+            if (!File.Exists(_settingsPath)) SettingsStore.Load(_settingsPath, _settings); // writes the defaults
+            Process.Start(new ProcessStartInfo(_settingsPath) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+        {
+            Notify("RibbonWin", $"Could not open {_settingsPath}: {ex.Message}");
+        }
+    }
+
+    private void Quit()
+    {
+        _controller.RestoreAll();
+        ExitThread();
+    }
+
+    /// <summary>A 16x16 icon of three vertical bars (a strip of columns), drawn at runtime. Caller destroys <paramref name="handle"/>.</summary>
+    private static Icon CreateIcon(out nint handle)
+    {
+        using var bitmap = new Bitmap(16, 16);
+        using (var g = Graphics.FromImage(bitmap))
+        {
+            g.Clear(Color.Transparent);
+            using var side = new SolidBrush(Color.FromArgb(170, 96, 165, 250));
+            using var middle = new SolidBrush(Color.FromArgb(255, 59, 130, 246));
+            g.FillRectangle(side, 1, 3, 4, 10);
+            g.FillRectangle(middle, 6, 1, 4, 14);
+            g.FillRectangle(side, 11, 3, 4, 10);
+        }
+        handle = bitmap.GetHicon();
+        return Icon.FromHandle(handle);
+    }
+}

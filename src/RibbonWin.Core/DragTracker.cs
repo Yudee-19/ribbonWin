@@ -13,4 +13,7 @@ public sealed class DragTracker
 
     /// <summary>True only if a start was seen for this window; clears that window's state.</summary>
     public bool OnMoveSizeEnd(nint hwnd) => _started.Remove(hwnd);
+
+    /// <summary>True while a user drag or resize of this window is in progress.</summary>
+    public bool IsActive(nint hwnd) => _started.Contains(hwnd);
 }

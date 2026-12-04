@@ -36,4 +36,16 @@ public class DragTrackerTests
         t.OnMoveSizeStart(2);
         Assert.False(t.OnMoveSizeEnd(1));
     }
+
+    [Fact]
+    public void IsActive_BetweenStartAndEndOnly()
+    {
+        var t = new DragTracker();
+        Assert.False(t.IsActive(1));
+        t.OnMoveSizeStart(1);
+        Assert.True(t.IsActive(1));
+        Assert.False(t.IsActive(2));
+        t.OnMoveSizeEnd(1);
+        Assert.False(t.IsActive(1));
+    }
 }

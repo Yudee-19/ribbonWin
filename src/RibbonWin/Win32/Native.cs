@@ -48,6 +48,28 @@ internal static class Native
 
     public const int ATTACH_PARENT_PROCESS = -1;
 
+    // WinEvent hooks
+    public const uint EVENT_MIN = 0x00000001;
+    public const uint EVENT_MAX = 0x7FFFFFFF;
+    public const uint WINEVENT_OUTOFCONTEXT = 0x0000;
+    public const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
+    public const int OBJID_WINDOW = 0;
+    public const int CHILDID_SELF = 0;
+
+    // Hotkeys
+    public const int WM_HOTKEY = 0x0312;
+    public const uint MOD_NOREPEAT = 0x4000;
+
+    public const uint GA_ROOT = 2;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct POINT
+    {
+        public int X, Y;
+    }
+
+    public delegate void WinEventProc(nint hook, uint evt, nint hwnd, int idObject, int idChild, uint threadId, uint timeMs);
+
     [StructLayout(LayoutKind.Sequential)]
     public struct RECT
     {
@@ -137,6 +159,37 @@ internal static class Native
 
     [DllImport("user32.dll", SetLastError = true)]
     public static extern bool EndDeferWindowPos(nint hWinPosInfo);
+
+    [DllImport("user32.dll")]
+    public static extern bool IsWindow(nint hwnd);
+
+    [DllImport("user32.dll")]
+    public static extern nint GetAncestor(nint hwnd, uint flags);
+
+    [DllImport("user32.dll")]
+    public static extern short GetAsyncKeyState(int vk);
+
+    [DllImport("user32.dll")]
+    public static extern bool GetCursorPos(out POINT point);
+
+    [DllImport("user32.dll")]
+    public static extern nint MonitorFromPoint(POINT point, uint flags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern nint SetWinEventHook(uint eventMin, uint eventMax, nint hmodWinEventProc, WinEventProc callback,
+        uint idProcess, uint idThread, uint flags);
+
+    [DllImport("user32.dll")]
+    public static extern bool UnhookWinEvent(nint hook);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool RegisterHotKey(nint hwnd, int id, uint modifiers, uint vk);
+
+    [DllImport("user32.dll")]
+    public static extern bool UnregisterHotKey(nint hwnd, int id);
+
+    [DllImport("user32.dll")]
+    public static extern bool DestroyIcon(nint icon);
 
     [DllImport("user32.dll")]
     public static extern void keybd_event(byte vk, byte scan, uint flags, nint extraInfo);

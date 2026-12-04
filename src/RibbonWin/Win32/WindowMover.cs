@@ -44,10 +44,18 @@ internal sealed class WindowMover
     {
         if (SetForegroundWindow(hwnd)) return true;
         // Windows only lets the process that received the last input take the foreground;
-        // a synthetic Alt press satisfies that rule.
-        keybd_event(VK_MENU, 0, 0, 0);
-        keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0);
-        return SetForegroundWindow(hwnd);
+        // a synthetic Alt press satisfies that rule. Holding Alt across the call (rather than a full
+        // tap first) avoids entering menu-bar mode; if the user already holds Alt, inject nothing.
+        bool altHeld = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
+        if (!altHeld) keybd_event(VK_MENU, 0, 0, 0);
+        try
+        {
+            return SetForegroundWindow(hwnd);
+        }
+        finally
+        {
+            if (!altHeld) keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0);
+        }
     }
 
     /// <summary>Adds the invisible-border margins (GetWindowRect minus extended frame bounds) to a visible rect.</summary>

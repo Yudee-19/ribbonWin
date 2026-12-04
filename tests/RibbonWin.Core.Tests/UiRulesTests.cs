@@ -43,8 +43,64 @@ public sealed class UiRulesTests
         Assert.Equal("VS Code", r.AppName);
         Assert.Equal("Add cursor above", r.What);
         Assert.Equal("JetBrains IDEs", ShortcutRules.Check(P("Ctrl+Alt+S"), HotkeyAction.Unstack, Current()).AppName);
-        Assert.Equal(ShortcutProblem.KnownAppClash, ShortcutRules.Check(new Hotkey(KeyModifiers.Ctrl | KeyModifiers.Alt, 0x2E), HotkeyAction.Unstack, Current()).Problem);
-        Assert.Equal(ShortcutProblem.KnownAppClash, ShortcutRules.Check(P("Win+L"), HotkeyAction.Unstack, Current()).Problem);
+        Assert.False(r.Blocking);
+    }
+
+    [Fact]
+    public void Check_WindowsReserved_IsBlocking()
+    {
+        var cad = ShortcutRules.Check(new Hotkey(KeyModifiers.Ctrl | KeyModifiers.Alt, 0x2E), HotkeyAction.Unstack, Current());
+        Assert.Equal(ShortcutProblem.WindowsReserved, cad.Problem);
+        Assert.True(cad.Blocking);
+        var winL = ShortcutRules.Check(P("Win+L"), HotkeyAction.Unstack, Current());
+        Assert.Equal(ShortcutProblem.WindowsReserved, winL.Problem);
+        Assert.True(winL.Blocking);
+    }
+
+    [Fact]
+    public void Check_Severity()
+    {
+        Assert.True(ShortcutRules.Check(P("Ctrl+Alt+R"), HotkeyAction.StackLeft, Current()).Blocking);
+        Assert.True(ShortcutRules.Check(P("Shift+K"), HotkeyAction.StackLeft, Current()).Blocking);
+        var ok = ShortcutRules.Check(P("Ctrl+Alt+J"), HotkeyAction.StackLeft, Current());
+        Assert.True(ok.Ok);
+        Assert.False(ok.Blocking);
+    }
+
+    [Fact]
+    public void Check_ShiftOnly_IsNoModifier()
+    {
+        var r = ShortcutRules.Check(P("Shift+K"), HotkeyAction.StackLeft, Current());
+        Assert.False(r.Ok);
+        Assert.Equal(ShortcutProblem.NoModifier, r.Problem);
+        Assert.Equal(ShortcutProblem.None, ShortcutRules.Check(P("Ctrl+Shift+K"), HotkeyAction.StackLeft, Current()).Problem);
+    }
+
+    [Fact]
+    public void SensitivityForStep_RejectsInvalid()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => SettingsUi.SensitivityForStep(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SettingsUi.SensitivityForStep(6));
+    }
+
+    [Fact]
+    public void Toggle_CustomValueKeepsStepsNonEmpty()
+    {
+        Assert.Equal([0.6], SettingsUi.Toggle([0.5, 0.6], 0.5)!);
+        Assert.Null(SettingsUi.Toggle([0.6], 0.6)); // 0.6 is not a chip, but toggling it would still empty the steps
+    }
+
+    [Fact]
+    public void Diagnostics_RedactsTitlesContainingQuotes()
+    {
+        var line = "0x00010A2C  chrome  [Chrome_WidgetWin_1]  \"Re: \"Q3 plan\"  - secret - Chrome\"  bounds=0,0,10,10  manageable=True";
+        var text = Diagnostics.Build([], "none", "{ }", "1", [line]);
+        Assert.DoesNotContain("Q3", text);
+        Assert.DoesNotContain("secret", text);
+        Assert.Contains("[Chrome_WidgetWin_1]  [title]  bounds=0,0,10,10  manageable=True", text);
+        var f = Diagnostics.Redact("INFO title=\"He said \"hi\" there\"  class=X");
+        Assert.DoesNotContain("hi", f);
+        Assert.Contains("class=X", f);
     }
 
     [Fact]

@@ -193,4 +193,26 @@ public sealed class SettingsTests : IDisposable
         var (_, err2) = SettingsStore.Load(WriteFile("""{ "version": 2, "altWheel": "maybe" }"""), Settings.Defaults);
         Assert.NotNull(err2);
     }
+
+    [Fact]
+    public void Load_V1_MigratesSpacedAndReorderedVariants()
+    {
+        var path = WriteFile("""{ "hotkeys": { "focusUp": "Ctrl + Alt + Up", "focusDown": "Alt+Ctrl+Down", "stackLeft": "Control+Alt+S" } }""");
+        var (s, err) = SettingsStore.Load(path, Settings.Defaults);
+        Assert.Null(err);
+        Assert.Equal("Ctrl+Alt+Shift+Up", s.Hotkeys["focusUp"]);
+        Assert.Equal("Ctrl+Alt+Shift+Down", s.Hotkeys["focusDown"]);
+        Assert.Equal("Ctrl+Alt+K", s.Hotkeys["stackLeft"]);
+    }
+
+    [Fact]
+    public void Load_V1_SkipsMigrationThatWouldCollide()
+    {
+        // The user already put another action on Ctrl+Alt+K, so stackLeft keeps its old key.
+        var path = WriteFile("""{ "hotkeys": { "cycleWidth": "Ctrl+Alt+K", "stackLeft": "Ctrl+Alt+S" } }""");
+        var (s, err) = SettingsStore.Load(path, Settings.Defaults);
+        Assert.Null(err);
+        Assert.Equal("Ctrl+Alt+S", s.Hotkeys["stackLeft"]);
+        Assert.Equal("Ctrl+Alt+K", s.Hotkeys["cycleWidth"]);
+    }
 }

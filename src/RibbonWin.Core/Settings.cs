@@ -105,6 +105,8 @@ public static class SettingsStore
         if (isV1)
         {
             merged = merged with { Version = 2, Hotkeys = MigrateV1Hotkeys(merged.Hotkeys) };
+            var migratedError = Validate(merged);
+            if (migratedError is not null) return (fallback, migratedError);
             try { WriteAtomic(path, Serialize(merged)); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -126,8 +128,16 @@ public static class SettingsStore
         var fresh = Settings.Defaults.Hotkeys;
         var result = new Dictionary<string, string>(hotkeys);
         foreach (var (key, old) in V1Defaults)
-            if (result.TryGetValue(key, out var v) && string.Equals(v.Trim(), old, StringComparison.OrdinalIgnoreCase))
-                result[key] = fresh[key];
+        {
+            // Compare parsed keys, so "Ctrl + Alt + Up", "Alt+Ctrl+Up" and "Control+Alt+Up" all count as the old default.
+            if (!result.TryGetValue(key, out var stored)) continue;
+            if (!HotkeyParser.TryParse(stored, out var storedKey, out _)) continue;
+            if (!HotkeyParser.TryParse(old, out var oldKey, out _) || storedKey != oldKey) continue;
+            if (!HotkeyParser.TryParse(fresh[key], out var newKey, out _)) continue;
+            // Never create a collision: if another action already holds the new key, keep the old one.
+            var taken = result.Any(kv => kv.Key != key && HotkeyParser.TryParse(kv.Value, out var k, out _) && k == newKey);
+            if (!taken) result[key] = fresh[key];
+        }
         return result;
     }
 

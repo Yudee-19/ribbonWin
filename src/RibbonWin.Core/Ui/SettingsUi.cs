@@ -13,8 +13,9 @@ public static class SettingsUi
     private static readonly double[] Sensitivities = [0.75, 1.1, 1.5, 2.0, 2.6];
     public static readonly double[] ChipValues = [0.25, 1.0 / 3, 0.5, 2.0 / 3, 0.75, 1.0];
 
-    /// <summary>Slider step 1–5 → gestureSensitivity (out-of-range steps clamp).</summary>
-    public static double SensitivityForStep(int step) => Sensitivities[Math.Clamp(step, 1, 5) - 1];
+    /// <summary>Slider step 1–5 → gestureSensitivity. Throws for any other step (0 means Custom and has no value).</summary>
+    public static double SensitivityForStep(int step) =>
+        step is >= 1 and <= 5 ? Sensitivities[step - 1] : throw new ArgumentOutOfRangeException(nameof(step), step, "Step must be 1 to 5.");
 
     /// <summary>The slider step 1–5 for a stored value, or 0 when it isn't one of the five (shown as Custom).</summary>
     public static int StepForSensitivity(double value)
@@ -31,7 +32,8 @@ public static class SettingsUi
         return new ChipState(ChipValues, on, custom);
     }
 
-    /// <summary>Flips one chip; returns the new ascending steps, or null if that would leave none. Custom values are kept.</summary>
+    /// <summary>Flips one chip; returns the new ascending steps, or null if that would leave none. Custom values are kept and count as steps,
+    /// so [0.5, 0.6] minus ½ gives [0.6]: no chip lit, but the user's custom width survives.</summary>
     public static double[]? Toggle(double[] steps, double chip)
     {
         var has = steps.Any(s => Math.Abs(s - chip) < Eps);

@@ -2,11 +2,12 @@ using System.Globalization;
 
 namespace RibbonWin.Core.Ui;
 
-public enum ShortcutProblem { None, NoModifier, UsedByRibbonWin, KnownAppClash }
+public enum ShortcutProblem { None, NoModifier, UsedByRibbonWin, KnownAppClash, WindowsReserved }
 
 /// <param name="UsedBy">Set for <see cref="ShortcutProblem.UsedByRibbonWin"/>.</param>
 /// <param name="AppName">Set for <see cref="ShortcutProblem.KnownAppClash"/> (with <paramref name="What"/>).</param>
-public sealed record ShortcutCheck(bool Ok, ShortcutProblem Problem, HotkeyAction? UsedBy = null, string? AppName = null, string? What = null);
+/// <param name="Blocking">True when the key must be refused (NoModifier, UsedByRibbonWin, WindowsReserved); false for a KnownAppClash, which is only a warning the user may accept.</param>
+public sealed record ShortcutCheck(bool Ok, ShortcutProblem Problem, bool Blocking = false, HotkeyAction? UsedBy = null, string? AppName = null, string? What = null);
 
 public static class ShortcutRules
 {
@@ -19,19 +20,28 @@ public static class ShortcutRules
         (new(CA, 0x28), "VS Code", "Add cursor below"),
         (new(CA, 'S'), "JetBrains IDEs", "Settings"),
         (new(CAS, 'S'), "JetBrains IDEs", "Project Structure"),
-        (new(CA, 0x2E), "Windows", "Ctrl+Alt+Del (reserved by Windows)"),
-        (new(KeyModifiers.Win, 'L'), "Windows", "Lock the PC (reserved by Windows)"),
+    ];
+
+    private static readonly (Hotkey Key, string What)[] WindowsReserved =
+    [
+        (new(CA, 0x2E), "Ctrl+Alt+Del"),
+        (new(KeyModifiers.Win, 'L'), "Win+L (lock the PC)"),
     ];
 
     public static ShortcutCheck Check(Hotkey candidate, HotkeyAction forAction, IReadOnlyDictionary<HotkeyAction, Hotkey> current)
     {
-        if (candidate.Modifiers == KeyModifiers.None) return new(false, ShortcutProblem.NoModifier);
+        // Shift alone is not enough: Shift+K would fire while typing a capital letter.
+        if ((candidate.Modifiers & (KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Win)) == 0)
+            return new(false, ShortcutProblem.NoModifier, Blocking: true);
+        foreach (var (key, what) in WindowsReserved)
+            if (key == candidate)
+                return new(false, ShortcutProblem.WindowsReserved, Blocking: true, What: what);
         foreach (var (action, key) in current)
             if (action != forAction && key == candidate)
-                return new(false, ShortcutProblem.UsedByRibbonWin, UsedBy: action);
+                return new(false, ShortcutProblem.UsedByRibbonWin, Blocking: true, UsedBy: action);
         foreach (var (key, app, what) in KnownClashes)
             if (key == candidate)
-                return new(false, ShortcutProblem.KnownAppClash, AppName: app, What: what);
+                return new(false, ShortcutProblem.KnownAppClash, Blocking: false, AppName: app, What: what);
         return new(true, ShortcutProblem.None);
     }
 

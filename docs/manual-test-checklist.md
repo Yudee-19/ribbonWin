@@ -80,6 +80,34 @@ anything.
 - [ ] Toggling the tray item adds or removes `RibbonWin.lnk` in your Startup folder. Sign out and back in with it
       on: RibbonWin starts and tiles your windows.
 
+## 7. Gestures
+Before you start, run `RibbonWin.exe --diag-gestures` and check it lists your touchpad. Open 4–5 half-width
+windows so the strip is wider than the screen.
+- [ ] Slide and settle: rest three fingers and move them slowly left and right. The strip follows your fingers
+      with no stutter. Lift: within about 0.2 s it eases onto the nearest column, and the column nearest the
+      screen center is focused (its title bar is active).
+- [ ] Flick: a quick three-finger flick goes one column further than where you lifted. Slide, pause, then lift:
+      no extra column.
+- [ ] The strip never slides past its first or last column. With only 2 half-width windows (everything fits),
+      a three-finger slide does nothing.
+- [ ] Up and down: three fingers up opens Task View. Three fingers down shows the desktop, and up right after
+      brings the windows back. Down, click a window, then up: Task View opens.
+- [ ] Alt+scroll: hold Alt and scroll sideways with two fingers (and with the mouse wheel): the strip slides and
+      settles 150 ms after you stop. Releasing Alt does not open the app's menu bar.
+- [ ] Plain scroll untouched: two-finger scroll without Alt scrolls pages and documents as usual, in every
+      direction.
+- [ ] A window opening mid-slide (e.g. a timed popup, or Win+E with your other hand): no crash, it joins the
+      strip, and the settle lands on a column. Same for a window closing or minimizing mid-slide.
+- [ ] Lifting one finger mid-slide (3 → 2): the slide ends and settles; the strip is never left half-way.
+      Swapping one finger for another quickly also ends it cleanly, with no jump.
+- [ ] Pause disables gestures: after Ctrl+Alt+P, three-finger swipes and Alt+scroll do nothing (Alt+scroll goes
+      to the app under the pointer). Resume: they work again. The same with `"gestures": false` and Reload
+      settings.
+- [ ] Balloon: turn Windows' three-finger swipes back on (Swipes: Switch apps and show desktop) and restart
+      RibbonWin: a balloon asks you to turn them off. Set them to Nothing and restart: no balloon.
+- [ ] Docked: with two monitors, a slide on each monitor moves only the strip under the pointer. Hidden columns at
+      the shared edge stay out of sight on both monitors during and after the slide.
+
 ## Known limits
 - Admin (elevated) windows aren't managed unless RibbonWin itself runs as admin.
 - Full-width columns on the middle of three side-by-side monitors keep a 12 px sliver at the shared edge.

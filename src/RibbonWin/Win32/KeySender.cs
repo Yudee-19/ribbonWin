@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
+using RibbonWin.Core;
 using static RibbonWin.Win32.Native;
 
 namespace RibbonWin.Win32;
@@ -17,24 +18,20 @@ internal static class KeySender
     public static void WinD() => WinPlus(VK_D);
 
     /// <summary>
-    /// True when Windows' own three-finger swipes are on (HKCU ...\PrecisionTouchPad\ThreeFingerSlideEnabled is
-    /// not 0). A missing key or value counts as off.
+    /// True when Windows' own three-finger swipes are on: HKCU ...\PrecisionTouchPad\ThreeFingerSlideEnabled is
+    /// anything but an explicit 0 (<see cref="WindowsSwipeSetting.IsOn"/>). A missing key or value is Windows'
+    /// default, which is on; so is a registry that can't be read.
     /// </summary>
     public static bool WindowsThreeFingerSwipesEnabled()
     {
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(PrecisionTouchPadKey);
-            return key?.GetValue(ThreeFingerSlideValue) switch
-            {
-                int i => i != 0,
-                long l => l != 0,
-                _ => false,
-            };
+            return WindowsSwipeSetting.IsOn(key?.GetValue(ThreeFingerSlideValue));
         }
         catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
-            return false;
+            return WindowsSwipeSetting.IsOn(null);
         }
     }
 

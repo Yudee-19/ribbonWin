@@ -36,6 +36,23 @@ notification and exits.
 If another app already owns a shortcut, RibbonWin shows a tray notification naming the conflict and
 keeps running.
 
+## Touchpad gestures
+
+| Gesture | Action |
+|---|---|
+| Three fingers left / right | Slide the strip under the mouse pointer with your fingers. On release it settles on the nearest column (a quick flick goes one column further), then focuses the column nearest the screen center |
+| Three fingers up | Task View (Win+Tab). Right after a three-finger down, up brings the windows back instead |
+| Three fingers down | Show the desktop (Win+D) |
+| Alt + two-finger sideways scroll, or Alt + mouse wheel | Slide the strip under the pointer; it settles 150 ms after the last scroll. Scrolling without Alt is never touched |
+
+Gestures need a Precision Touchpad; without one only Alt+scroll works. A strip whose windows all fit does
+not slide. Pause (and `"gestures": false`) turns all of it off: no touchpad input is read and no mouse hook
+is installed.
+
+Windows' own three-finger swipes must be off, or both act at once: **Settings → Bluetooth & devices →
+Touchpad → Three-finger gestures → Swipes: Nothing**. While they are on, RibbonWin shows a reminder at
+startup.
+
 ## Settings
 
 Files live in `%APPDATA%\RibbonWin`:
@@ -50,6 +67,8 @@ Files live in `%APPDATA%\RibbonWin`:
 | `edgeSliver` | `12` | Pixels of an off-screen window kept visible at a monitor edge with no monitor beside it (1 to 200) |
 | `defaultWidth` | `0.5` | Width of a new column, as a fraction of the work area (above 0, at most 1) |
 | `widthSteps` | `[0.333.., 0.5, 0.666.., 1.0]` | Widths the cycle shortcut steps through; ascending, each above 0 and at most 1 |
+| `gestures` | `true` | Touchpad gestures and Alt+scroll on or off |
+| `gestureSensitivity` | `1.5` | Monitor widths the strip moves for a full pad-width swipe (0.25 to 5) |
 | `hotkeys` | see above | Map of action to key combo, e.g. `"focusLeft": "Ctrl+Alt+Left"` |
 | `ignore` | shell, Task Manager, RibbonWin, ... | Process names and/or window class names that are never managed |
 
@@ -74,6 +93,9 @@ Start-Process dist\RibbonWin.exe -ArgumentList '--diag' -RedirectStandardOutput 
 `--diag` prints the monitors, the current virtual desktop and every visible top-level window with
 whether RibbonWin would manage it, then exits without touching any window. From a console it prints to
 that console. Useful when a window isn't being tiled.
+
+`--diag-gestures` lists the Precision Touchpads and whether Windows' own three-finger swipes are on, then
+for 15 s prints the touch contacts and every recognized gesture. It moves no windows and sends no keys.
 
 ## Behavior notes
 
@@ -110,4 +132,4 @@ that console. Useful when a window isn't being tiled.
   8 px; at 200 % scaling a full-width parked column can sit about as close to the neighbor as to its own
   monitor.
 - Fixed-size windows, dialogs, tool windows and full-screen windows are left alone.
-- v1 has no stacks or tabs, no swipe gestures, and no settings window.
+- v1 has no stacks or tabs, no four-finger or pinch gestures, and no settings window.

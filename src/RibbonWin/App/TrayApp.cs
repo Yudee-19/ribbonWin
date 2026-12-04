@@ -6,16 +6,19 @@ using RibbonWin.Win32;
 
 namespace RibbonWin.App;
 
-/// <summary>The tray icon and menu; owns the controller, hotkeys and virtual-desktop watcher.</summary>
+/// <summary>The tray icon and menu; owns the controller, gestures, hotkeys and virtual-desktop watcher.</summary>
 internal sealed class TrayApp : ApplicationContext
 {
     private const string AppName = "RibbonWin";
     private const int BalloonMs = 5000;
     private const int MaxBalloonText = 255;
+    private const string SwipeNotice = "Turn off Windows' three-finger swipes (Settings → Bluetooth & devices → "
+        + "Touchpad → Three-finger gestures → Swipes: Nothing) so RibbonWin can use them.";
 
     private readonly string _settingsPath;
     private readonly VirtualDesktops _desktops;
     private readonly TilingController _controller;
+    private readonly GestureController _gestures;
     private readonly HotkeyWindow _hotkeys = new();
     private readonly NotifyIcon _icon;
     private readonly nint _iconHandle;
@@ -30,9 +33,11 @@ internal sealed class TrayApp : ApplicationContext
         _settings = settings;
         _settingsPath = settingsPath;
         // Requires the UI thread's WindowsFormsSynchronizationContext (installed in Program.Main).
-        _desktops = new VirtualDesktops(SynchronizationContext.Current
-            ?? throw new InvalidOperationException("TrayApp must be created on the UI thread."));
+        var context = SynchronizationContext.Current
+            ?? throw new InvalidOperationException("TrayApp must be created on the UI thread.");
+        _desktops = new VirtualDesktops(context);
         _controller = new TilingController(settings, _desktops, statePath);
+        _gestures = new GestureController(_controller, settings, context);
         _hotkeys.Pressed += _controller.OnHotkey;
 
         _pauseItem = new ToolStripMenuItem("Pause", null, (_, _) => TogglePause());
@@ -57,10 +62,18 @@ internal sealed class TrayApp : ApplicationContext
         if (settingsError is not null) messages.Add(settingsError);
         messages.AddRange(RegisterHotkeys(settings));
         if (messages.Count > 0) Notify("RibbonWin settings", string.Join(Environment.NewLine, messages));
+        if (ShouldShowSwipeNotice(settings)) NotifySwipes(afterAnother: messages.Count > 0);
     }
 
-    /// <summary>Adopts the existing windows. Separate from the constructor so crash handlers can reach the instance first.</summary>
-    public void Start() => _controller.Start();
+    /// <summary>
+    /// Adopts the existing windows, then turns gestures on once the message loop runs (the mouse hook needs it pumped).
+    /// Separate from the constructor so crash handlers can reach the instance first.
+    /// </summary>
+    public void Start()
+    {
+        _controller.Start();
+        SynchronizationContext.Current?.Post(_ => { if (!_disposed) _gestures.Start(); }, null);
+    }
 
     public void RestoreAll() => _controller.RestoreAll();
 
@@ -99,6 +112,7 @@ internal sealed class TrayApp : ApplicationContext
         if (disposing && !_disposed)
         {
             _disposed = true;
+            _gestures.Dispose();
             _controller.Dispose();
             _hotkeys.Dispose();
             _desktops.Dispose();
@@ -127,10 +141,35 @@ internal sealed class TrayApp : ApplicationContext
         var (settings, error) = SettingsStore.Load(_settingsPath, _settings);
         _settings = settings;
         _controller.ApplySettings(settings);
+        _gestures.ApplySettings(settings);
         var messages = new List<string>();
         if (error is not null) messages.Add($"{error} Keeping the previous settings.");
         messages.AddRange(RegisterHotkeys(settings));
         if (messages.Count > 0) Notify("RibbonWin settings", string.Join(Environment.NewLine, messages));
+    }
+
+    /// <summary>
+    /// Windows' own three-finger swipes would fire alongside ours. Only worth saying with gestures on and a touchpad
+    /// present (the registry value is missing, meaning on, on machines that never had one).
+    /// </summary>
+    private static bool ShouldShowSwipeNotice(Settings settings) =>
+        settings.Gestures && KeySender.WindowsThreeFingerSwipesEnabled() && TouchpadReader.IsPresent();
+
+    /// <summary>Once per run. After another balloon it waits for that one to time out, so neither replaces the other.</summary>
+    private void NotifySwipes(bool afterAnother)
+    {
+        if (!afterAnother)
+        {
+            Notify("RibbonWin", SwipeNotice);
+            return;
+        }
+        var timer = new System.Windows.Forms.Timer { Interval = BalloonMs };
+        timer.Tick += (_, _) =>
+        {
+            timer.Dispose();
+            if (!_disposed) Notify("RibbonWin", SwipeNotice);
+        };
+        timer.Start();
     }
 
     private void ToggleStartWithWindows()

@@ -74,6 +74,7 @@ internal sealed partial class TilingController : IDisposable
         Paused = true;
         RestoreAll();
         Log.Info("Paused.");
+        RaisePausedChanged();
     }
 
     public void Resume()
@@ -82,6 +83,7 @@ internal sealed partial class TilingController : IDisposable
         Paused = false;
         AdoptExisting([]);
         Log.Info("Resumed.");
+        RaisePausedChanged();
     }
 
     public void ApplySettings(Settings s)
@@ -136,6 +138,7 @@ internal sealed partial class TilingController : IDisposable
         _pinCheck.Clear();
         _pinned.Clear();
         _pendingLayout.Clear();
+        _slide = null;
         _workspace = new Workspace();
         _lastSaved = null;
         try
@@ -383,6 +386,7 @@ internal sealed partial class TilingController : IDisposable
                 // Cheap re-check: a switch can show up here before the registry watcher reports it.
                 if (_desktops.Current() is var current && current != Guid.Empty && current != _currentDesktop)
                     OnDesktopChanged();
+                RaiseActivated(hwnd);
                 OnForeground(hwnd);
                 break;
             case EventHooks.MoveSizeStart:
@@ -457,7 +461,8 @@ internal sealed partial class TilingController : IDisposable
 
     private void OnMoveSizeEnd(nint hwnd)
     {
-        if (!_drags.OnMoveSizeEnd(hwnd) || _workspace.Find(hwnd) is not { } found) return;
+        // Mid-slide the drop isn't read as a reorder; EndSlide re-lays out the strip.
+        if (!_drags.OnMoveSizeEnd(hwnd) || _workspace.Find(hwnd) is not { } found || IsSliding(found.Key)) return;
         _snap.Rearm(hwnd);
 
         if (_query.IsMaximized(hwnd))
@@ -500,8 +505,9 @@ internal sealed partial class TilingController : IDisposable
         // SnapDetector ignores our own moves (including events delivered re-entrantly during Apply) and windows
         // that refuse a rect, and counts a change once, so the one layout below can't loop. A parked window never
         // counts: its late DPI rescale must not be read as the user sending it to the neighbor monitor.
-        // While a display change settles, Windows itself moves and resizes windows; that is not a Snap.
-        if (maximized || _drags.IsActive(hwnd) || _display?.Settling == true) return;
+        // While a display change settles, Windows itself moves and resizes windows; that is not a Snap. Nor is anything
+        // during a gesture slide of this strip.
+        if (maximized || _drags.IsActive(hwnd) || _display?.Settling == true || IsSliding(found.Key)) return;
         var visible = _query.VisibleBounds(hwnd);
         if (!_snap.IsUserChange(hwnd, visible, Environment.TickCount64)) return;
 
@@ -561,18 +567,10 @@ internal sealed partial class TilingController : IDisposable
             // Strips on other desktops are laid out when their desktop becomes current.
             if (key.Desktop != _currentDesktop || !_workspace.Strips.TryGetValue(key, out var strip)) continue;
             if (monitors.FirstOrDefault(m => m.DevicePath == key.Monitor) is not { } monitor) continue;
+            if (IsSliding(key)) continue; // EndSlide / CancelSlide requests this strip's layout again
 
-            // Maximized windows are left alone, and so is a window the user is dragging (MOVESIZEEND re-lays out).
-            var skip = strip.Columns.Where(c => c.IsMaximized || _drags.IsActive(c.Hwnd)).Select(c => c.Hwnd).ToHashSet();
             var edges = StripEdges.For(monitor.Bounds, allBounds, _settings.Gap);
-            var placements = Layout.Compute(strip, monitor.WorkArea, _layout, edges)
-                .Where(p => !skip.Contains(p.Hwnd))
-                .ToList();
-
-            // Recorded before moving: LOCATIONCHANGE can be delivered while SetWindowPos is still running.
-            _snap.BeginApply(placements, Environment.TickCount64);
-            try { _mover.Apply(placements); }
-            finally { _snap.EndApply(Environment.TickCount64); }
+            ApplyLayout(strip, Layout.Compute(strip, monitor.WorkArea, _layout, edges));
         }
 
         // Every workspace change ends in a layout request, so this is where the state file is refreshed.

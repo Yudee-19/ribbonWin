@@ -30,8 +30,9 @@ internal sealed unsafe class TouchpadReader : NativeWindow, IDisposable
         public int XMin = int.MaxValue, XMax = int.MinValue, YMin = int.MaxValue, YMax = int.MinValue;
         // Frame assembly
         public int Expected;
-        public readonly List<(bool Tip, int X, int Y)> Contacts = [];
+        public readonly List<(bool Tip, uint Id, int X, int Y)> Contacts = [];
         public double LastX = 0.5, LastY = 0.5;
+        public readonly ContactIdTracker Ids = new();
     }
 
     private readonly Dictionary<nint, Device?> _devices = [];
@@ -68,7 +69,9 @@ internal sealed unsafe class TouchpadReader : NativeWindow, IDisposable
             uint infoSize = info.cbSize;
             if (GetRawInputDeviceInfo(d.hDevice, RIDI_DEVICEINFO, &info, ref infoSize) == unchecked((uint)-1)) continue;
             if (info.hidUsagePage != PageDigitizer || info.hidUsage != UsageTouchpad) continue;
-            var dev = Describe(d.hDevice);
+            Device? dev = null;
+            try { dev = Describe(d.hDevice); }
+            catch (Exception e) { Log.Error("Reading a touchpad's HID descriptor failed.", e); }
             var desc = dev == null ? "descriptor unreadable" : Summary(dev);
             if (dev != null) Marshal.FreeHGlobal(dev.Preparsed);
             found.Add($"VID {info.hidVendorId:X4} PID {info.hidProductId:X4}: {desc} ({DeviceName(d.hDevice)})");
@@ -111,7 +114,7 @@ internal sealed unsafe class TouchpadReader : NativeWindow, IDisposable
         _registered = false;
         // Drop half-assembled frames so a restart begins clean.
         foreach (var dev in _devices.Values)
-            if (dev != null) { dev.Expected = 0; dev.Contacts.Clear(); }
+            if (dev != null) { dev.Expected = 0; dev.Contacts.Clear(); dev.Ids.Reset(); }
     }
 
     public void Dispose()
@@ -152,6 +155,7 @@ internal sealed unsafe class TouchpadReader : NativeWindow, IDisposable
         byte* hid = buf + headerSize;
         uint sizeHid = *(uint*)hid;
         uint count = *(uint*)(hid + 4);
+        if (sizeHid == 0) return;
         if (headerSize + 8 + (ulong)sizeHid * count > size) return;
         byte* data = hid + 8;
         for (uint i = 0; i < count; i++)
@@ -161,8 +165,10 @@ internal sealed unsafe class TouchpadReader : NativeWindow, IDisposable
     private Device? GetDevice(nint hDevice)
     {
         if (_devices.TryGetValue(hDevice, out var cached)) return cached;
-        var dev = Describe(hDevice);
-        _devices[hDevice] = dev;
+        Device? dev = null;
+        try { dev = Describe(hDevice); }
+        catch (Exception e) { Log.Error("Reading a touchpad's HID descriptor failed.", e); }
+        _devices[hDevice] = dev; // a failed device is cached too, so it isn't retried on every report
         var text = dev == null ? "descriptor unreadable; ignoring this device" : Summary(dev);
         Log.Info($"Touchpad device seen: {text}.");
         DeviceSeen?.Invoke(text);
@@ -268,7 +274,10 @@ internal sealed unsafe class TouchpadReader : NativeWindow, IDisposable
             if (HidP_GetUsageValue(HidP_Input, PageGeneric, lc, UsageX, out uint x, pre, report, len) != HIDP_STATUS_SUCCESS)
                 continue;
             HidP_GetUsageValue(HidP_Input, PageGeneric, lc, UsageY, out uint y, pre, report, len);
-            dev.Contacts.Add((tip, (int)x, (int)y));
+            // No Contact ID usage: every slot reads 0, so the ID set never changes and no break is raised.
+            if (HidP_GetUsageValue(HidP_Input, PageDigitizer, lc, UsageContactId, out uint id, pre, report, len) != HIDP_STATUS_SUCCESS)
+                id = 0;
+            dev.Contacts.Add((tip, id, (int)x, (int)y));
         }
 
         if (dev.Contacts.Count >= dev.Expected)
@@ -284,13 +293,19 @@ internal sealed unsafe class TouchpadReader : NativeWindow, IDisposable
         // recognizer at 3 fingers for one frame while the centroid (over tips only) jumps; the spike counted tips.
         int down = 0;
         double sumX = 0, sumY = 0;
+        var ids = new List<uint>(dev.Contacts.Count);
         foreach (var c in dev.Contacts)
         {
             if (!c.Tip) continue;
             down++;
             sumX += c.X;
             sumY += c.Y;
+            ids.Add(c.Id);
         }
+        // Same count, different fingers (one lifted and another landed between frames): report a lift first, so
+        // the recognizer ends the gesture instead of reading the centroid jump as a slide.
+        if (dev.Ids.IsBreak(ids))
+            Frame?.Invoke(new TouchFrame(_clock.Elapsed.TotalMilliseconds, 0, dev.LastX, dev.LastY));
         if (down > 0)
         {
             dev.LastX = Math.Clamp((sumX / down - dev.XMin) / (dev.XMax - dev.XMin), 0, 1);

@@ -98,7 +98,7 @@ All of these are editable in settings.json like the other hotkeys, and all are i
   window stays focused and the strip scrolls to it.
 - **Pause, Quit and crash** restore original positions as today. Layout state is dropped: after a restart the
   windows are back in the strip.
-- **Desktop switch, display change or undock** while a layout is on drops that layout, and the strip comes back.
+- **Desktop switch, or a real display change** (that monitor gone, its resolution or work area changed, or its strip gaining or losing windows in a dock merge) drops that layout, and the strip comes back. Wallpaper changes and resume from sleep do not. Restoring a minimized window into a strip with a layout also ends it.
 
 ### Tray
 A **Layouts** submenu holds the 7 layouts and "Back to the strip", each with a 16×16 icon drawn at runtime (outlines

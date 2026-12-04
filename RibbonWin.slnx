@@ -3,6 +3,9 @@
     <Project Path="src/RibbonWin.Core/RibbonWin.Core.csproj" />
     <Project Path="src/RibbonWin/RibbonWin.csproj" />
   </Folder>
+  <Folder Name="/spikes/">
+    <Project Path="spikes/GestureSpike/GestureSpike.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/RibbonWin.Core.Tests/RibbonWin.Core.Tests.csproj" />
   </Folder>

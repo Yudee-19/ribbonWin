@@ -57,6 +57,37 @@ public static class StateStore
 
     public static void Delete(string path) => File.Delete(path);
 
+    /// <summary>
+    /// Crash recovery: which re-adopted windows rejoin a stack, and the window right above each one. Per strip (desktop
+    /// and monitor) in saved order, a matched window flagged <see cref="WindowState.StackedOnPrevious"/> stacks under
+    /// the nearest matched window before it in the same saved stack; windows that are gone are skipped. If a stack's
+    /// top is gone, the next matched window becomes the top. Untiled entries are ignored.
+    /// </summary>
+    /// <param name="matched">The hwnds of the saved windows that were matched and are adopted now.</param>
+    public static Dictionary<long, long> StacksToRestore(IReadOnlyList<WindowState> saved, IReadOnlyCollection<long> matched)
+    {
+        var present = matched.ToHashSet();
+        var result = new Dictionary<long, long>();
+        foreach (var strip in saved.Where(s => s.Tiled).GroupBy(s => (s.Desktop, s.Monitor)))
+        {
+            var order = strip.OrderBy(s => s.Order).ToList();
+            for (int i = 0; i < order.Count; i++)
+            {
+                if (!order[i].StackedOnPrevious || !present.Contains(order[i].Hwnd)) continue;
+                for (int j = i - 1; j >= 0; j--)
+                {
+                    if (present.Contains(order[j].Hwnd))
+                    {
+                        result[order[i].Hwnd] = order[j].Hwnd;
+                        break;
+                    }
+                    if (!order[j].StackedOnPrevious) break; // its stack's top is gone, and nothing above is here
+                }
+            }
+        }
+        return result;
+    }
+
     public static WindowState? Match(IReadOnlyList<WindowState> states, long hwnd, string processName, string className) =>
         states.FirstOrDefault(s =>
             s.Hwnd == hwnd

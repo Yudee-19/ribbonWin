@@ -169,18 +169,21 @@ internal sealed partial class TilingController : IDisposable
         {
             case HotkeyAction.FocusLeft:
             case HotkeyAction.FocusRight:
-                if (strip.Neighbor(action == HotkeyAction.FocusLeft ? -1 : 1) is not { } next) return;
-                strip.Focus(next);
-                RequestLayout(key);
-                _mover.Activate(next);
+                FocusAndActivate(key, strip, strip.NeighborGroupWindow(action == HotkeyAction.FocusLeft ? -1 : 1));
                 break;
             case HotkeyAction.MoveLeft:
             case HotkeyAction.MoveRight:
                 if (strip.MoveFocused(action == HotkeyAction.MoveLeft ? -1 : 1)) RequestLayout(key);
                 break;
             case HotkeyAction.CycleWidth:
-                focused.Width = WidthSteps.Next(focused.Width, _settings.WidthSteps);
+                strip.SetGroupWidth(focused.Hwnd, WidthSteps.Next(focused.Width, _settings.WidthSteps));
                 RequestLayout(key);
+                break;
+            case HotkeyAction.StackLeft:
+            case HotkeyAction.Unstack:
+            case HotkeyAction.FocusUp:
+            case HotkeyAction.FocusDown:
+                OnStackHotkey(action, key, strip, focused);
                 break;
             case HotkeyAction.SendToNextMonitor:
                 var monitors = Monitors.All();
@@ -191,6 +194,8 @@ internal sealed partial class TilingController : IDisposable
                 RequestLayout(key);
                 RequestLayout(nextKey);
                 break;
+            default:
+                break; // the layout presets (layoutTwo..layoutBack) are not wired yet
         }
     }
 
@@ -248,11 +253,15 @@ internal sealed partial class TilingController : IDisposable
             fresh.Add((hwnd, facts, _query.VisibleBounds(hwnd)));
         }
 
+        var stacks = StateStore.StacksToRestore(saved, matched.Select(m => m.State.Hwnd).ToList());
         foreach (var (hwnd, facts, state) in matched
                      .OrderBy(m => m.State.Desktop)
                      .ThenBy(m => m.State.Monitor, StringComparer.Ordinal)
                      .ThenBy(m => m.State.Order))
+        {
             AddWindow(hwnd, facts, afterFocused: false, state, null, monitors);
+            if (stacks.TryGetValue(state.Hwnd, out var above)) RejoinSavedStack(hwnd, (nint)above);
+        }
 
         foreach (var (hwnd, facts, bounds) in fresh.OrderBy(f => f.Bounds.X))
             AddWindow(hwnd, facts, afterFocused: false, null, bounds, monitors);
@@ -495,6 +504,8 @@ internal sealed partial class TilingController : IDisposable
             return;
         }
 
+        // DropIndex, MoveTo and Width act on whole groups: a stacked window leaves its stack first.
+        LeaveStack(found.Strip, hwnd, "dragged");
         var visible = _query.VisibleBounds(hwnd);
         var work = monitor.WorkArea;
         found.Column.Width = WidthSteps.Nearest(visible.Width, work.Width, _settings.Gap, _settings.WidthSteps);
@@ -534,12 +545,14 @@ internal sealed partial class TilingController : IDisposable
             return;
         }
 
+        // A snapped stacked window leaves its stack first; Width below then sets only its own column.
+        bool unstacked = LeaveStack(found.Strip, hwnd, "snapped");
         var width = WidthSteps.Nearest(visible.Width, monitor.WorkArea.Width, _settings.Gap, _settings.WidthSteps);
         if (Math.Abs(width - found.Column.Width) < 1e-6)
         {
             // Same step (a snap to the other half overlaps the neighbors): re-lay out once, so an app that moves
-            // itself back after our move can't loop.
-            if (_snap.TrySameStepRelayout(hwnd)) RequestLayout(found.Key);
+            // itself back after our move can't loop. Leaving a stack is a one-time change, so it always re-lays out.
+            if (unstacked || _snap.TrySameStepRelayout(hwnd)) RequestLayout(found.Key);
             return;
         }
         _snap.Rearm(hwnd);
@@ -602,7 +615,8 @@ internal sealed partial class TilingController : IDisposable
                 var column = strip.Columns[i];
                 if (!_originals.TryGetValue(column.Hwnd, out var o) || !_names.TryGetValue(column.Hwnd, out var n)) continue;
                 states.Add(new WindowState(column.Hwnd, n.Process, n.Class, o.Original, o.WasMaximized,
-                    key.Desktop, key.Monitor, _workspace.HomeMonitorOf(column.Hwnd), i, column.Width));
+                    key.Desktop, key.Monitor, _workspace.HomeMonitorOf(column.Hwnd), i, column.Width)
+                    { StackedOnPrevious = column.StackedOnPrevious });
             }
         }
         // Known windows outside every strip (minimized, hidden): only their original rect matters after a crash.

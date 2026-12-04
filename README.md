@@ -27,11 +27,18 @@ notification and exits.
 
 | Keys | Action |
 |---|---|
-| Ctrl+Alt+Left / Right | Focus the previous / next column (scrolls the strip) |
-| Ctrl+Alt+Shift+Left / Right | Move the focused column left / right |
-| Ctrl+Alt+R | Cycle the focused column's width through `widthSteps` |
-| Ctrl+Alt+N | Send the focused window to the next monitor |
+| Ctrl+Alt+Left / Right | Focus the previous / next column (scrolls the strip; entering a stack focuses the window last focused in it) |
+| Ctrl+Alt+Up / Down | Focus the window above / below in the same stack |
+| Ctrl+Alt+Shift+Left / Right | Move the focused column (the whole stack) left / right |
+| Ctrl+Alt+R | Cycle the focused column's width through `widthSteps` (the whole stack) |
+| Ctrl+Alt+S | Stack the focused window into the column on its left (it joins the bottom) |
+| Ctrl+Alt+Shift+S | Unstack the focused window: it becomes its own column right of the stack |
+| Ctrl+Alt+N | Send the focused window to the next monitor (out of its stack, as its own column) |
 | Ctrl+Alt+P | Pause / resume tiling |
+
+**Stacks.** A column can hold several windows that share its height equally. Closing, minimizing, moving to
+another desktop, snapping (Win+←/→) or dragging a window out takes it out of its stack; a stack of one is a plain
+column again. Stacks survive minimize / restore, Win+D, docking and a crash restart.
 
 If another app already owns a shortcut, RibbonWin shows a tray notification naming the conflict and
 keeps running.

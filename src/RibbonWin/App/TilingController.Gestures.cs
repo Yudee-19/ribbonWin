@@ -17,7 +17,10 @@ internal sealed class SlideSession(StripKey key, Rect workArea, StripEdges edges
     public int WorkWidth => WorkArea.Width;
     /// <summary>A display change made the session's monitor geometry stale: no more moves, and EndSlide only re-lays out.</summary>
     public bool Stale { get; internal set; }
-    /// <summary>The strip's columns when the settle target was picked, so EndSlide focuses that window even if the strip changed since.</summary>
+    /// <summary>
+    /// Per group (stack), its remembered window when the settle target was picked, so EndSlide focuses that window
+    /// even if the strip changed since. Indexed like the settle FocusIndex, a group index.
+    /// </summary>
     internal IReadOnlyList<nint> SettleColumns { get; set; } = [];
 }
 
@@ -77,7 +80,7 @@ internal sealed partial class TilingController
     {
         if (!IsLive(s, out var strip)) return (Carousel.Clamp(offset, s.MaxScroll), -1);
         s.MaxScroll = Layout.MaxScroll(strip, s.WorkArea, _layout);
-        s.SettleColumns = strip.Columns.Select(c => c.Hwnd).ToList();
+        s.SettleColumns = Enumerable.Range(0, strip.Groups.Count).Select(g => strip.RememberedWindow(g) ?? 0).ToList();
         return Settle(strip, s, offset, velocityPxPerSec, s.MaxScroll);
     }
 
@@ -86,8 +89,9 @@ internal sealed partial class TilingController
         s.Key != new StripKey(_currentDesktop, Monitors.UnderCursor().DevicePath);
 
     /// <summary>
-    /// Ends the slide: the strip keeps <paramref name="offset"/>, the column picked by <see cref="SettleTarget"/> is focused
-    /// and activated (unless <paramref name="focus"/> is false: the user activated a window mid-slide and keeps it), and
+    /// Ends the slide: the strip keeps <paramref name="offset"/>, the group picked by <see cref="SettleTarget"/> has its
+    /// remembered window focused and
+    /// activated (unless <paramref name="focus"/> is false: the user activated a window mid-slide and keeps it), and
     /// normal layout resumes. The strip is re-read, since windows may have changed mid-slide.
     /// </summary>
     /// <returns>The window activated, or 0.</returns>
@@ -108,8 +112,9 @@ internal sealed partial class TilingController
                 return 0;
             }
             nint target = focusIndex >= 0 && focusIndex < s.SettleColumns.Count ? s.SettleColumns[focusIndex] : 0;
-            if (strip.IndexOf(target) < 0) // gone since the release: the column nearest the center now
-                target = strip.Columns[Math.Max(0, Settle(strip, s, strip.ScrollOffset, 0, max).FocusIndex)].Hwnd;
+            if (target == 0 || strip.IndexOf(target) < 0) // gone since the release: the group nearest the center now
+                target = strip.RememberedWindow(Math.Max(0, Settle(strip, s, strip.ScrollOffset, 0, max).FocusIndex))
+                    ?? strip.Columns[0].Hwnd;
             strip.Focus(target);
             if (!_query.IsMinimized(target) && !_query.IsHung(target))
             {
@@ -129,13 +134,13 @@ internal sealed partial class TilingController
         if (!Paused) RequestLayout(s.Key);
     }
 
-    /// <summary><see cref="Carousel.SettleTarget"/> for this strip; focus only goes to a column the normal layout keeps in place.</summary>
-    private (double Offset, int FocusIndex) Settle(Strip strip, SlideSession s, double offset, double velocity, int max)
-    {
-        var widths = strip.Columns.Select(c => WidthSteps.ColumnPixelWidth(c.Width, s.WorkWidth, _settings.Gap)).ToList();
-        return Carousel.SettleTarget(Layout.ColumnStarts(strip, s.WorkArea, _layout), Layout.ColumnXs(strip, s.WorkArea, _layout),
-            widths, s.WorkWidth, offset, velocity, max, _settings.Gap);
-    }
+    /// <summary>
+    /// <see cref="Carousel.SettleTarget"/> for this strip, per group (stack): FocusIndex is a group index, and focus only
+    /// goes to a group the normal layout keeps in place.
+    /// </summary>
+    private (double Offset, int FocusIndex) Settle(Strip strip, SlideSession s, double offset, double velocity, int max) =>
+        Carousel.SettleTarget(Layout.ColumnStarts(strip, s.WorkArea, _layout), Layout.ColumnXs(strip, s.WorkArea, _layout),
+            Layout.ColumnWidths(strip, s.WorkArea, _layout), s.WorkWidth, offset, velocity, max, _settings.Gap);
 
     /// <summary>True while a (non-stale) slide owns this strip: its normal layouts, Snap detection and drag reordering wait.</summary>
     private bool IsSliding(StripKey key) => _slide is { Stale: false } s && s.Key == key;

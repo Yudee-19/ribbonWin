@@ -143,4 +143,49 @@ public sealed class StateStoreTests : IDisposable
         Assert.True(loaded[1].StackedOnPrevious);
         Assert.Contains("\"stackedOnPrevious\": true", File.ReadAllText(path));
     }
+
+    private static readonly Guid Desk = Guid.Parse("11111111-1111-1111-1111-111111111111");
+
+    private static WindowState Saved(long hwnd, int order, bool stacked, string monitor = "m", Guid? desktop = null) =>
+        Make(hwnd) with { Order = order, StackedOnPrevious = stacked, Monitor = monitor, Desktop = desktop ?? Desk };
+
+    [Fact]
+    public void StacksToRestore_AllMatched_MapsEachStackedWindowToTheOneAboveIt()
+    {
+        // [1] [2 3 4] [5]
+        var saved = new[] { Saved(1, 0, false), Saved(2, 1, false), Saved(3, 2, true), Saved(4, 3, true), Saved(5, 4, false) };
+        var map = StateStore.StacksToRestore(saved, [1, 2, 3, 4, 5]);
+        Assert.Equal(new Dictionary<long, long> { [3] = 2, [4] = 3 }, map);
+    }
+
+    [Fact]
+    public void StacksToRestore_SkipsUnmatchedWindowsInsideAStack()
+    {
+        // [1 2 3]: 2 is gone, 3 stacks under 1.
+        var saved = new[] { Saved(1, 0, false), Saved(2, 1, true), Saved(3, 2, true) };
+        Assert.Equal(new Dictionary<long, long> { [3] = 1 }, StateStore.StacksToRestore(saved, [1, 3]));
+    }
+
+    [Fact]
+    public void StacksToRestore_GoneTop_NextBecomesTopAndKeepsTheRest()
+    {
+        // [0] [1 2 3]: 1 is gone, 2 is the new top (not stacked on 0), 3 stacks under 2.
+        var saved = new[] { Saved(0, 0, false), Saved(1, 1, false), Saved(2, 2, true), Saved(3, 3, true) };
+        Assert.Equal(new Dictionary<long, long> { [3] = 2 }, StateStore.StacksToRestore(saved, [0, 2, 3]));
+    }
+
+    [Fact]
+    public void StacksToRestore_PerStrip_OrderedByOrder_IgnoresUntiled()
+    {
+        var other = Guid.NewGuid();
+        var saved = new[]
+        {
+            Saved(3, 1, true), Saved(1, 0, false),                     // listed out of order
+            Saved(4, 0, true, monitor: "n"),                            // first of its strip: never stacked
+            Saved(5, 1, true, desktop: other), Saved(6, 0, false, desktop: other),
+            Make(7) with { Tiled = false, Order = -1, StackedOnPrevious = true, Monitor = "m", Desktop = Desk },
+        };
+        var map = StateStore.StacksToRestore(saved, [1, 3, 4, 5, 6, 7]);
+        Assert.Equal(new Dictionary<long, long> { [3] = 1, [5] = 6 }, map);
+    }
 }

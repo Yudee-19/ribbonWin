@@ -133,6 +133,36 @@ windows so the strip is wider than the screen.
 - [ ] Docked: with two monitors, a slide on each monitor moves only the strip under the pointer. Hidden columns at
       the shared edge stay out of sight on both monitors during and after the slide.
 
+## 8. Stacks
+Open 4 windows (A B C D, half width) on one monitor.
+- [ ] Stack: focus B, Ctrl+Alt+S: B joins A's column at the bottom, both share the height equally with a gap
+      between them and the same width as A. Focus C, Ctrl+Alt+S: C joins the bottom (three equal rows). Ctrl+Alt+S
+      on A (first column) does nothing.
+- [ ] ↑/↓: Ctrl+Alt+↑/↓ move focus within the stack and stop at the top / bottom (no wrap). Ctrl+Alt+→ then ←
+      comes back to the stack window that was last focused, not the top.
+- [ ] Unstack: focus B in the stack, Ctrl+Alt+Shift+S: B becomes its own column right of the stack, with the
+      stack's width; the others re-split the height. On a plain column it does nothing.
+- [ ] Moving and width: Ctrl+Alt+Shift+←/→ on a stacked window moves the whole stack; Ctrl+Alt+R cycles the whole
+      stack's width. Ctrl+Alt+N (two monitors) sends only the focused window, as its own column.
+- [ ] Closing the top window of a stack: the next window becomes the top, the rest re-split the height and keep
+      their order. Close one of a stack of two: the other is a normal full-height column.
+- [ ] Minimize and restore: minimize the middle window of a 3-stack: the other two re-split. Restore it: it is back
+      in its old place in the stack. Minimize a stacked window, unstack the rest until the stack is gone, restore:
+      it comes back as a plain column at its old position.
+- [ ] Win+D, then Win+D again (or three fingers down, then up): the same stacks, order and widths come back.
+- [ ] Dock and undock: with a stack on the external monitor, undock: the stack moves to the laptop whole. Dock
+      again: it goes back as one stack.
+- [ ] Crash restart: with a stack, end RibbonWin in Task Manager and start it again: the stack is rebuilt with the
+      same order. Close one stacked window while RibbonWin is down: the rest still come back stacked.
+- [ ] Gesture onto a stack: slide the strip with three fingers and settle on a stack: the window last focused in
+      that stack is focused (not always the top).
+- [ ] Maximize inside a stack: maximize a stacked window: it goes full screen, the others keep their slots (not
+      re-split). Un-maximize: it is back in its slot in the stack.
+- [ ] Dragging out of a stack: drag a stacked window by its title bar and drop it elsewhere on the same monitor:
+      it leaves the stack and becomes a column at the drop position, with the width you dropped it at. Win+← /
+      Win+→ on a stacked window also takes it out, then snaps as usual.
+- [ ] A window that refuses a short height (minimum size) in a stack is left at the size it takes; nothing loops.
+
 ## Known limits
 - Admin (elevated) windows aren't managed unless RibbonWin itself runs as admin.
 - Full-width columns on the middle of three side-by-side monitors keep a 12 px sliver at the shared edge.

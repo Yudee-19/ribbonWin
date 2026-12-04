@@ -97,29 +97,36 @@ public class LayoutTests
         Assert.Equal(2, Layout.DropIndex(strip, Work, S, 5000));
     }
     // ---- Shared edges (another monitor beside this one): no sliver, columns past the edge are parked ----
+    // Parked = out of sight, on the far side of the own monitor (away from the shared edge), nearest the own
+    // monitor (see ParkingTests for the spot itself).
 
-    private static readonly StripEdges LeftShared = new(LeftShared: true, RightShared: false, ParkY: 2000);
-    private static readonly StripEdges RightShared = new(LeftShared: false, RightShared: true, ParkY: 2000);
-    private static readonly StripEdges BothShared = new(LeftShared: true, RightShared: true, ParkY: 2000);
+    private static readonly Rect A = new(0, 0, 1920, 1080);
+    private static readonly Rect LeftOfA = new(-1920, 0, 1920, 1080);
+    private static readonly Rect RightOfA = new(1920, 0, 1920, 1080);
+    private static readonly StripEdges LeftShared = StripEdges.For(A, [LeftOfA, A], 8);
+    private static readonly StripEdges RightShared = StripEdges.For(A, [A, RightOfA], 8);
+    private static readonly StripEdges BothShared = StripEdges.For(A, [LeftOfA, A, RightOfA], 8);
 
     [Fact]
-    public void SharedLeftEdge_OffscreenColumnsParkedBelowInsideOwnMonitor()
+    public void SharedLeftEdge_OffscreenColumnsParkedAtFarRightSideBelowOwnMonitor()
     {
         var strip = Make((1, 1, false), (2, 1, false), (3, 1, true));
         var p = Layout.Compute(strip, Work, S, LeftShared);
-        Assert.Equal(new Rect(8, 2000, 1904, 1024), p[0].Rect);
-        Assert.Equal(new Rect(8, 2000, 1904, 1024), p[1].Rect);
-        Assert.Equal(new Rect(8, 8, 1904, 1024), p[2].Rect);
+        // Full width: flush to A's right bound and 1 px below A, so the left neighbor is never nearer.
+        Assert.Equal(new WindowPlacement(1, new Rect(16, 1081, 1904, 1024), Parked: true), p[0]);
+        Assert.Equal(new WindowPlacement(2, new Rect(16, 1081, 1904, 1024), Parked: true), p[1]);
+        Assert.Equal(new WindowPlacement(3, new Rect(8, 8, 1904, 1024)), p[2]);
     }
 
     [Fact]
-    public void SharedRightEdge_OffscreenColumnsParkedBelowInsideOwnMonitor()
+    public void SharedRightEdge_OffscreenColumnsParkedAtFarLeftSideBelowOwnMonitor()
     {
         var strip = Make((1, .5, true), (2, .5, false), (3, .5, false));
         var p = Layout.Compute(strip, Work, S, RightShared);
         Assert.Equal(new Rect(8, 8, 948, 1024), p[0].Rect);
         Assert.Equal(new Rect(964, 8, 948, 1024), p[1].Rect);
-        Assert.Equal(new Rect(964, 2000, 948, 1024), p[2].Rect);
+        Assert.False(p[1].Parked);
+        Assert.Equal(new WindowPlacement(3, new Rect(8, 1088, 948, 1024), Parked: true), p[2]);
     }
 
     [Fact]
@@ -129,9 +136,10 @@ public class LayoutTests
         strip.ScrollOffset = 400;
         var p = Layout.Compute(strip, Work, S, BothShared);
         Assert.Equal(400, strip.ScrollOffset);
-        Assert.Equal(new Rect(8, 2000, 948, 1024), p[0].Rect);
-        Assert.Equal(new Rect(564, 8, 948, 1024), p[1].Rect);
-        Assert.Equal(new Rect(964, 2000, 948, 1024), p[2].Rect);
+        // Middle of three: both far sides border a neighbor, so the safe spot is centered below A.
+        Assert.Equal(new WindowPlacement(1, new Rect(486, 1088, 948, 1024), Parked: true), p[0]);
+        Assert.Equal(new WindowPlacement(2, new Rect(564, 8, 948, 1024)), p[1]);
+        Assert.Equal(new WindowPlacement(3, new Rect(486, 1088, 948, 1024), Parked: true), p[2]);
     }
 
     [Fact]
@@ -142,6 +150,7 @@ public class LayoutTests
         var p = Layout.Compute(strip, Work, S, StripEdges.Free);
         Assert.Equal(new Rect(-392, 8, 948, 1024), p[0].Rect);
         Assert.Equal(new Rect(1520, 8, 948, 1024), p[2].Rect);
+        Assert.DoesNotContain(p, x => x.Parked);
     }
 
     [Fact]
@@ -149,9 +158,9 @@ public class LayoutTests
     {
         var strip = Make((1, 1, false), (2, 1, true), (3, 1, false));
         var p = Layout.Compute(strip, Work, S, LeftShared);
-        Assert.Equal(new Rect(8, 2000, 1904, 1024), p[0].Rect);
+        Assert.Equal(new WindowPlacement(1, new Rect(16, 1081, 1904, 1024), Parked: true), p[0]);
         Assert.Equal(new Rect(8, 8, 1904, 1024), p[1].Rect);
-        Assert.Equal(new Rect(1908, 8, 1904, 1024), p[2].Rect);
+        Assert.Equal(new WindowPlacement(3, new Rect(1908, 8, 1904, 1024)), p[2]);
     }
 
     [Fact]
@@ -159,35 +168,51 @@ public class LayoutTests
     {
         var strip = Make((1, 1, false), (2, 1, true), (3, 1, false));
         var p = Layout.Compute(strip, Work, S, RightShared);
-        Assert.Equal(new Rect(-1892, 8, 1904, 1024), p[0].Rect);
-        Assert.Equal(new Rect(8, 2000, 1904, 1024), p[2].Rect);
+        Assert.Equal(new WindowPlacement(1, new Rect(-1892, 8, 1904, 1024)), p[0]);
+        Assert.Equal(new WindowPlacement(3, new Rect(0, 1081, 1904, 1024), Parked: true), p[2]);
     }
 
     [Fact]
     public void SharedEdge_NonZeroWorkAreaOrigin_ParksInsideThatMonitor()
     {
         var strip = Make((1, 1, false), (2, 1, true));
+        var monitor = new Rect(1920, 0, 2560, 1440);
         var work = new Rect(1920, 0, 2560, 1400);
-        var p = Layout.Compute(strip, work, S, LeftShared);
-        Assert.Equal(new Rect(1928, 2000, 2544, 1384), p[0].Rect);
+        var p = Layout.Compute(strip, work, S, StripEdges.For(monitor, [A, monitor], 8));
+        Assert.Equal(new WindowPlacement(1, new Rect(1928, 1448, 2544, 1384), Parked: true), p[0]);
     }
 
-    // ---- StripEdges.For: which edges border another monitor, and where to park ----
-
-    private static readonly Rect A = new(0, 0, 1920, 1080);
-
     [Fact]
-    public void Edges_SingleMonitor_BothFree_ParkBelowIt()
+    public void SharedEdge_NoSafeParkingSpot_FallsBackToTheSliverAtThatEdge()
     {
-        Assert.Equal(new StripEdges(false, false, 1088), StripEdges.For(A, [A], 8));
+        // Middle of three, full-width columns: no spot is provably nearer A than its neighbors, so the column
+        // keeps the old sliver at that edge (never stranded). It is still marked parked, so its own moves and
+        // rescale are never taken for the user's.
+        var strip = Make((1, 1, false), (2, 1, true), (3, 1, false));
+        var p = Layout.Compute(strip, Work, S, BothShared);
+        Assert.Equal(new WindowPlacement(1, new Rect(-1892, 8, 1904, 1024), Parked: true), p[0]);
+        Assert.Equal(new WindowPlacement(2, new Rect(8, 8, 1904, 1024)), p[1]);
+        Assert.Equal(new WindowPlacement(3, new Rect(1908, 8, 1904, 1024), Parked: true), p[2]);
+    }
+
+    // ---- StripEdges.For: which edges border another monitor ----
+
+    [Fact]
+    public void Edges_SingleMonitor_BothFree()
+    {
+        var e = StripEdges.For(A, [A], 8);
+        Assert.False(e.LeftShared);
+        Assert.False(e.RightShared);
     }
 
     [Fact]
-    public void Edges_SideBySide_TouchingEdgesShared_ParkBelowVirtualScreen()
+    public void Edges_SideBySide_TouchingEdgesShared()
     {
         var b = new Rect(1920, -200, 2560, 1440);
-        Assert.Equal(new StripEdges(false, true, 1248), StripEdges.For(A, [A, b], 8));
-        Assert.Equal(new StripEdges(true, false, 1248), StripEdges.For(b, [A, b], 8));
+        var ea = StripEdges.For(A, [A, b], 8);
+        var eb = StripEdges.For(b, [A, b], 8);
+        Assert.Equal((false, true), (ea.LeftShared, ea.RightShared));
+        Assert.Equal((true, false), (eb.LeftShared, eb.RightShared));
     }
 
     [Fact]
@@ -202,7 +227,9 @@ public class LayoutTests
     public void Edges_StackedVertically_NotShared()
     {
         var below = new Rect(0, 1080, 1920, 1080);
-        Assert.Equal(new StripEdges(false, false, 2168), StripEdges.For(A, [A, below], 8));
+        var e = StripEdges.For(A, [A, below], 8);
+        Assert.False(e.LeftShared);
+        Assert.False(e.RightShared);
     }
 
     [Fact]
@@ -217,9 +244,7 @@ public class LayoutTests
     [Fact]
     public void Edges_ThreeInARow_MiddleSharesBoth()
     {
-        var left = new Rect(-1920, 0, 1920, 1080);
-        var right = new Rect(1920, 0, 1920, 1080);
-        var e = StripEdges.For(A, [left, A, right], 8);
+        var e = StripEdges.For(A, [LeftOfA, A, RightOfA], 8);
         Assert.True(e.LeftShared);
         Assert.True(e.RightShared);
     }

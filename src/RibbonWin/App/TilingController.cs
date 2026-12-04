@@ -335,7 +335,7 @@ internal sealed partial class TilingController : IDisposable
             _originals[hwnd] = (current, maximized);
         _names[hwnd] = (facts.ProcessName, facts.ClassName);
 
-        // A parked column (below all monitors) may count as on a neighboring monitor, so trust the saved monitor.
+        // A column parked at a sliver fallback may count as on a neighboring monitor, so trust the saved monitor.
         var monitor = match is not null && monitors.Any(m => m.DevicePath == match.Monitor)
             ? match.Monitor
             : Monitors.ForWindow(hwnd).DevicePath;
@@ -498,7 +498,8 @@ internal sealed partial class TilingController : IDisposable
 
         // Keyboard Snap / Snap Layouts / Win+Shift+Arrow: a resize or move we didn't cause, outside a user drag.
         // SnapDetector ignores our own moves (including events delivered re-entrantly during Apply) and windows
-        // that refuse a rect, and counts a change once, so the one layout below can't loop.
+        // that refuse a rect, and counts a change once, so the one layout below can't loop. A parked window never
+        // counts: its late DPI rescale must not be read as the user sending it to the neighbor monitor.
         // While a display change settles, Windows itself moves and resizes windows; that is not a Snap.
         if (maximized || _drags.IsActive(hwnd) || _display?.Settling == true) return;
         var visible = _query.VisibleBounds(hwnd);
@@ -569,7 +570,7 @@ internal sealed partial class TilingController : IDisposable
                 .ToList();
 
             // Recorded before moving: LOCATIONCHANGE can be delivered while SetWindowPos is still running.
-            _snap.BeginApply(placements.Select(p => (p.Hwnd, p.Rect)), Environment.TickCount64);
+            _snap.BeginApply(placements, Environment.TickCount64);
             try { _mover.Apply(placements); }
             finally { _snap.EndApply(Environment.TickCount64); }
         }

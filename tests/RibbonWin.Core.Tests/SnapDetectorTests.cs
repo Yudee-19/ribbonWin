@@ -10,7 +10,7 @@ public class SnapDetectorTests
     private static SnapDetector Applied(nint hwnd, int width, long at)
     {
         var d = new SnapDetector(quietMs: 150, thresholdPx: 20);
-        d.BeginApply([(hwnd, R(width))], at);
+        d.BeginApply([new WindowPlacement(hwnd, R(width))], at);
         d.EndApply(at);
         return d;
     }
@@ -47,7 +47,7 @@ public class SnapDetectorTests
     public void EventsDuringApply_AreNeverUserResize_EvenWithStaleTick()
     {
         var d = Applied(1, 900, 1000);
-        d.BeginApply([(1, R(600))], 5000);
+        d.BeginApply([new WindowPlacement(1, R(600))], 5000);
         // Delivered re-entrantly while SetWindowPos is still running.
         Assert.False(d.IsUserChange(1, R(600), 5000));
         d.EndApply(5001);
@@ -58,7 +58,7 @@ public class SnapDetectorTests
     public void QuietPeriodCountsFromEndOfApply()
     {
         var d = new SnapDetector(150, 20);
-        d.BeginApply([(1, R(900))], 1000);
+        d.BeginApply([new WindowPlacement(1, R(900))], 1000);
         d.EndApply(1400);
         Assert.False(d.IsUserChange(1, R(600), 1500));
     }
@@ -80,7 +80,7 @@ public class SnapDetectorTests
         Assert.True(d.IsUserChange(1, R(640), 2000));
         Assert.False(d.IsUserChange(1, R(640), 2300));
         // Our re-layout asks for 600; the window keeps 640.
-        d.BeginApply([(1, R(600))], 2400);
+        d.BeginApply([new WindowPlacement(1, R(600))], 2400);
         d.EndApply(2400);
         Assert.False(d.IsUserChange(1, R(640), 2450));
         Assert.False(d.IsUserChange(1, R(640), 4000));
@@ -90,7 +90,7 @@ public class SnapDetectorTests
     public void EndApply_DoesNotExtendQuietPeriodOfWindowsOutsideTheBatch()
     {
         var d = Applied(1, 900, 1000);
-        d.BeginApply([(2, R(500))], 3000);
+        d.BeginApply([new WindowPlacement(2, R(500))], 3000);
         d.EndApply(3000);
         Assert.True(d.IsUserChange(1, R(600), 3050));
     }
@@ -153,5 +153,43 @@ public class SnapDetectorTests
         d.TrySameStepRelayout(1);
         d.Forget(1);
         Assert.True(d.TrySameStepRelayout(1));
+    }
+
+    // ---- Parked windows: their own moves and DPI rescales are never the user's ----
+
+    [Fact]
+    public void ParkedWindow_LateSelfResize_IsNotUserChange_AndRefreshesBaseline()
+    {
+        var d = new SnapDetector(150, 20);
+        var parked = new Rect(0, 1081, 1904, 1024);
+        d.BeginApply([new WindowPlacement(1, parked, Parked: true)], 1000);
+        d.EndApply(1000);
+        // A slow app rescales itself for another DPI well after the quiet period.
+        var rescaled = new Rect(0, 1081, 1269, 683);
+        Assert.False(d.IsUserChange(1, rescaled, 3000));
+        Assert.False(d.IsUserChange(1, new Rect(0, 1081, 1904, 1024), 5000));
+    }
+
+    [Fact]
+    public void UnparkedWindow_CountsUserChangesAgain()
+    {
+        var d = new SnapDetector(150, 20);
+        d.BeginApply([new WindowPlacement(1, new Rect(0, 1081, 900, 1024), Parked: true)], 1000);
+        d.EndApply(1000);
+        Assert.False(d.IsUserChange(1, R(600), 2000));
+
+        d.BeginApply([new WindowPlacement(1, R(900))], 3000);
+        d.EndApply(3000);
+        Assert.True(d.IsUserChange(1, R(600), 4000));
+    }
+
+    [Fact]
+    public void ParkedFlag_IsPerWindow()
+    {
+        var d = new SnapDetector(150, 20);
+        d.BeginApply([new WindowPlacement(1, R(900), Parked: true), new WindowPlacement(2, R(900))], 1000);
+        d.EndApply(1000);
+        Assert.False(d.IsUserChange(1, R(600), 2000));
+        Assert.True(d.IsUserChange(2, R(600), 2000));
     }
 }

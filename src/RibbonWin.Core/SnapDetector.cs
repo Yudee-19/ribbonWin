@@ -5,23 +5,28 @@ namespace RibbonWin.Core;
 /// Baseline per window = the rect it settled at after our last move. Events while we are applying, or
 /// within the quiet period after, only refresh that baseline (so a window that refuses our rect never
 /// counts); later, a change of position or size beyond the threshold counts once.
+/// A window whose last applied placement was parked never counts: out of view, the user can't have moved it, and
+/// a late DPI rescale (or Windows calling it on a neighbor monitor) must not move it into another strip.
 /// </summary>
 public sealed class SnapDetector(long quietMs, int thresholdPx)
 {
     private readonly Dictionary<nint, (long Tick, Rect Rect)> _baseline = new();
     private readonly List<nint> _batch = [];
     private readonly HashSet<nint> _sameStepUsed = [];
+    private readonly HashSet<nint> _parked = [];
     private bool _applying;
 
-    /// <summary>Call before moving windows; records the requested rects.</summary>
-    public void BeginApply(IEnumerable<(nint Hwnd, Rect Rect)> placements, long now)
+    /// <summary>Call before moving windows; records the requested rects and which of them are parked.</summary>
+    public void BeginApply(IEnumerable<WindowPlacement> placements, long now)
     {
         _applying = true;
         _batch.Clear();
-        foreach (var (hwnd, rect) in placements)
+        foreach (var p in placements)
         {
-            _baseline[hwnd] = (now, rect);
-            _batch.Add(hwnd);
+            _baseline[p.Hwnd] = (now, p.Rect);
+            if (p.Parked) _parked.Add(p.Hwnd);
+            else _parked.Remove(p.Hwnd);
+            _batch.Add(p.Hwnd);
         }
     }
 
@@ -37,6 +42,11 @@ public sealed class SnapDetector(long quietMs, int thresholdPx)
     public bool IsUserChange(nint hwnd, Rect visible, long now)
     {
         if (!_baseline.TryGetValue(hwnd, out var b)) return false;
+        if (_parked.Contains(hwnd))
+        {
+            _baseline[hwnd] = (now, visible);
+            return false;
+        }
         if (_applying || now - b.Tick <= quietMs)
         {
             _baseline[hwnd] = (b.Tick, visible); // the window's answer to our move
@@ -60,12 +70,14 @@ public sealed class SnapDetector(long quietMs, int thresholdPx)
     {
         _baseline.Remove(hwnd);
         _sameStepUsed.Remove(hwnd);
+        _parked.Remove(hwnd);
     }
 
     public void Clear()
     {
         _baseline.Clear();
         _sameStepUsed.Clear();
+        _parked.Clear();
         _batch.Clear();
         _applying = false;
     }

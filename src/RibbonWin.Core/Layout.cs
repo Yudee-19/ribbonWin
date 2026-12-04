@@ -2,33 +2,38 @@ namespace RibbonWin.Core;
 
 public sealed record LayoutSettings(int Gap, int EdgeSliver);
 
-public readonly record struct WindowPlacement(nint Hwnd, Rect Rect);
+/// <param name="Parked">
+/// Placed out of view past a shared monitor edge (parked, or the sliver fallback there). Moves and rescales such a
+/// window makes on its own are never the user's (see <see cref="SnapDetector"/>).
+/// </param>
+public readonly record struct WindowPlacement(nint Hwnd, Rect Rect, bool Parked = false);
 
 /// <summary>
 /// How a strip's monitor meets the others. A shared edge borders another monitor (beside it, at any distance,
 /// with some vertical overlap): a column past it would cover that monitor, so it gets no sliver and is parked
-/// at <paramref name="ParkY"/>, below the whole virtual screen, horizontally inside its own monitor (so Windows
-/// still counts it as on that monitor, at that monitor's DPI). Free edges keep the sliver.
+/// out of sight where <see cref="Parking"/> finds a spot (on the far side of its own monitor, nearest that monitor,
+/// so Windows keeps it there at that monitor's DPI). Free edges keep the sliver.
 /// </summary>
-public sealed record StripEdges(bool LeftShared, bool RightShared, int ParkY)
+/// <param name="Parking">Where parked columns go; null (or no safe spot) falls back to the sliver at that edge.</param>
+public sealed record StripEdges(bool LeftShared, bool RightShared, Parking? Parking = null)
 {
     /// <summary>No neighbors: every edge keeps the sliver (single monitor).</summary>
-    public static readonly StripEdges Free = new(false, false, 0);
+    public static readonly StripEdges Free = new(false, false);
 
     /// <param name="monitor">The strip's monitor bounds.</param>
     /// <param name="all">Bounds of every monitor, including <paramref name="monitor"/>.</param>
-    public static StripEdges For(Rect monitor, IReadOnlyCollection<Rect> all, int gap)
+    /// <param name="frame">Invisible-border allowance for the parking check (see <see cref="Parking"/>).</param>
+    public static StripEdges For(Rect monitor, IReadOnlyCollection<Rect> all, int gap,
+        int frame = Parking.DefaultFrameAllowance)
     {
         bool left = false, right = false;
-        int bottom = monitor.Bottom;
         foreach (var other in all)
         {
-            bottom = Math.Max(bottom, other.Bottom);
             if (other == monitor || other.Y >= monitor.Bottom || monitor.Y >= other.Bottom) continue;
             if (other.X < monitor.X && other.Right < monitor.Right) left = true;
             if (other.X > monitor.X && other.Right > monitor.Right) right = true;
         }
-        return new StripEdges(left, right, bottom + gap);
+        return new StripEdges(left, right, left || right ? new Parking(monitor, all, gap, frame) : null);
     }
 }
 
@@ -59,17 +64,17 @@ public static class Layout
         for (int i = 0; i < cols.Count; i++)
         {
             int screenX = workArea.X + xs[i] - scroll;
-            Rect rect;
-            if (edges.LeftShared && screenX < workArea.X)
-                rect = new Rect(workArea.X + g, edges.ParkY, ws[i], height);
-            else if (edges.RightShared && screenX + ws[i] > workArea.Right)
-                rect = new Rect(workArea.Right - g - ws[i], edges.ParkY, ws[i], height);
-            else
+            bool pastLeft = edges.LeftShared && screenX < workArea.X;
+            bool pastRight = !pastLeft && edges.RightShared && screenX + ws[i] > workArea.Right;
+            if ((pastLeft || pastRight) && edges.Parking?.Find(pastLeft, ws[i], height, workArea) is { } parked)
             {
-                int placedX = Math.Min(Math.Max(screenX, workArea.X + s.EdgeSliver - ws[i]), workArea.Right - s.EdgeSliver);
-                rect = new Rect(placedX, workArea.Y + g, ws[i], height);
+                result.Add(new WindowPlacement(cols[i].Hwnd, parked, Parked: true));
+                continue;
             }
-            result.Add(new WindowPlacement(cols[i].Hwnd, rect));
+            // Free edge, or no safe parking spot: the sliver (never strand a window out of reach).
+            int placedX = Math.Min(Math.Max(screenX, workArea.X + s.EdgeSliver - ws[i]), workArea.Right - s.EdgeSliver);
+            result.Add(new WindowPlacement(cols[i].Hwnd, new Rect(placedX, workArea.Y + g, ws[i], height),
+                Parked: pastLeft || pastRight));
         }
         return result;
     }

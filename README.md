@@ -92,7 +92,9 @@ that console. Useful when a window isn't being tiled.
   that monitor's strip.
 - Off-screen columns: at a monitor edge with no other monitor beside it, an off-screen column keeps a
   sliver visible there. At an edge another monitor borders, columns past the edge (even partly) are
-  parked out of sight below all monitors instead, so they never cover the neighbor's strip.
+  parked out of sight instead, just below (or, with a monitor stacked below, just above) their own
+  monitor on its far side, so they never cover the neighbor's strip and Windows keeps them on their own
+  monitor (no rescale with mixed DPI, no jump to the neighbor's strip).
 - A window that is "Not responding" is not moved until it responds again.
 
 ## Known limits
@@ -102,7 +104,10 @@ that console. Useful when a window isn't being tiled.
 - A window that was maximized before RibbonWin adopted it is re-maximized on Quit or Pause only if it is on
   the current virtual desktop (maximizing activates a window, which could switch desktops); on other
   desktops it goes back to its original position un-maximized.
-- With monitors of different heights side by side, a parked column can be closer to the neighbor monitor
-  than to its own, so Windows may treat it as on the neighbor (it can be rescaled when monitor DPIs differ).
+- When no out-of-sight spot is clearly nearer a column's own monitor than its neighbors (e.g. a
+  full-width column on the middle of three side-by-side monitors), it keeps the sliver at that edge instead
+  of being parked, so it partly covers the neighbor. Parking assumes an invisible window border of up to
+  8 px; at 200 % scaling a full-width parked column can sit about as close to the neighbor as to its own
+  monitor.
 - Fixed-size windows, dialogs, tool windows and full-screen windows are left alone.
 - v1 has no stacks or tabs, no swipe gestures, and no settings window.

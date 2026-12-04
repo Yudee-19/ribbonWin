@@ -1,0 +1,95 @@
+using RibbonWin.Core;
+using Xunit;
+
+namespace RibbonWin.Core.Tests;
+
+public sealed class StateStoreTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "ribbonwin-tests-" + Guid.NewGuid().ToString("N"));
+
+    private string PathIn(string name) => Path.Combine(_dir, name);
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_dir)) Directory.Delete(_dir, true);
+    }
+
+    private static WindowState Make(long hwnd = 100, string process = "notepad", string cls = "Notepad") =>
+        new(hwnd, process, cls, new Rect(10, 20, 800, 600), true, Guid.NewGuid(), @"\.\DISPLAY1", @"\.\DISPLAY2", 3, 0.5);
+
+    [Fact]
+    public void SaveLoad_RoundTrip()
+    {
+        var path = PathIn("sub/state.json");
+        var states = new[] { Make(1), Make(2, "code", "Chrome_WidgetWin_1") with { HomeMonitor = null, WasMaximized = false } };
+
+        StateStore.Save(path, states);
+        var loaded = StateStore.Load(path);
+
+        Assert.Equal(states, loaded);
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp"));
+    }
+
+    [Fact]
+    public void Save_OverwritesExistingFile()
+    {
+        var path = PathIn("state.json");
+        StateStore.Save(path, [Make(1)]);
+        StateStore.Save(path, [Make(2)]);
+
+        Assert.Equal(2, Assert.Single(StateStore.Load(path)).Hwnd);
+    }
+
+    [Fact]
+    public void Load_Missing_ReturnsEmpty() => Assert.Empty(StateStore.Load(PathIn("nope.json")));
+
+    [Fact]
+    public void Load_Corrupt_ReturnsEmpty()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(PathIn("state.json"), "{not json");
+
+        Assert.Empty(StateStore.Load(PathIn("state.json")));
+    }
+
+    [Fact]
+    public void Load_LiteralNull_ReturnsEmpty()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(PathIn("state.json"), "null");
+
+        Assert.Empty(StateStore.Load(PathIn("state.json")));
+    }
+
+    [Fact]
+    public void Delete_RemovesFile_AndMissingIsNoOp()
+    {
+        var path = PathIn("state.json");
+        StateStore.Save(path, [Make()]);
+        StateStore.Delete(path);
+        Assert.False(File.Exists(path));
+        StateStore.Delete(path);
+    }
+
+    [Fact]
+    public void Match_SameHwndDifferentProcess_ReturnsNull() =>
+        Assert.Null(StateStore.Match([Make(5, "notepad", "Notepad")], 5, "calc", "Notepad"));
+
+    [Fact]
+    public void Match_AllEqual_ReturnsState()
+    {
+        var s = Make(5);
+        Assert.Same(s, StateStore.Match([Make(6), s], 5, "notepad", "Notepad"));
+    }
+
+    [Fact]
+    public void Match_CaseInsensitive()
+    {
+        var s = Make(5, "Notepad", "NOTEPAD");
+        Assert.Same(s, StateStore.Match([s], 5, "nOTEPAD", "notepad"));
+    }
+
+    [Fact]
+    public void Match_DifferentHwnd_ReturnsNull() =>
+        Assert.Null(StateStore.Match([Make(5)], 6, "notepad", "Notepad"));
+}

@@ -6,7 +6,7 @@ using WpfShapes = System.Windows.Shapes;
 
 namespace RibbonWin.Ui.Preferences;
 
-/// <summary>Settings › Gestures (mockup "Gestures" pane). The readiness card is checked again whenever the window gets focus back.</summary>
+/// <summary>Settings › Gestures (mockup "Gestures" pane). The readiness card is checked again each time the page is shown.</summary>
 internal partial class GesturesPage : WpfControls.UserControl, ISettingsPageView
 {
     private readonly GesturesModel _model;
@@ -42,6 +42,9 @@ internal partial class GesturesPage : WpfControls.UserControl, ISettingsPageView
             GesturesSwitch.IsChecked = _model.Gestures;
             SlideSlider.Value = _model.Step;
             SlideValue.Text = _model.SlideLabel;
+            // A custom value can't be picked at its own slider position (no change): offer the nearest step.
+            UseStep.Content = "Use " + SettingsUi.SlideDistanceName(_model.Step);
+            UseStep.Visibility = _model.SlideIsCustom ? Wpf.Visibility.Visible : Wpf.Visibility.Collapsed;
             _try.Sensitivity = _model.Sensitivity;
             WheelSwitch.IsChecked = _model.AltWheel;
         }
@@ -84,20 +87,34 @@ internal partial class GesturesPage : WpfControls.UserControl, ISettingsPageView
     // Checked/Unchecked, not Click: UI Automation's Toggle (screen readers) changes a switch without a click.
     private void OnGestures(object sender, Wpf.RoutedEventArgs e)
     {
-        if (!_updating) _model.SetGestures(GesturesSwitch.IsChecked == true);
+        if (!_updating) Warn(GesturesRow, _model.SetGestures(GesturesSwitch.IsChecked == true));
     }
 
     private void OnWheel(object sender, Wpf.RoutedEventArgs e)
     {
-        if (!_updating) _model.SetAltWheel(WheelSwitch.IsChecked == true);
+        if (!_updating) Warn(WheelRow, _model.SetAltWheel(WheelSwitch.IsChecked == true));
+    }
+
+    /// <summary>The row says so when its change couldn't be saved; a later saved change clears it.</summary>
+    private static void Warn(SettingRow row, bool saved)
+    {
+        row.IsWarning = !saved;
+        row.Message = saved ? null : SettingsUi.NotSavedText;
     }
 
     private void OnSlide(object sender, Wpf.RoutedPropertyChangedEventArgs<double> e)
     {
         if (_updating) return;
-        int step = (int)Math.Round(e.NewValue);
-        _model.SetStep(step);
+        SetStep((int)Math.Round(e.NewValue));
+    }
+
+    private void OnUseStep(object sender, Wpf.RoutedEventArgs e) => SetStep(_model.Step);
+
+    private void SetStep(int step)
+    {
+        _model.SetStep(step, saved => Warn(SlideRow, saved));
         SlideValue.Text = SettingsUi.SlideDistanceName(step);
+        UseStep.Visibility = Wpf.Visibility.Collapsed;
         _try.Sensitivity = SettingsUi.SensitivityForStep(step);
     }
 }

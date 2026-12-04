@@ -50,6 +50,7 @@ public static class HotkeyParser
                 errors.Add($"Unknown hotkey action '{name}'.");
                 continue;
             }
+            if (IsUnbound(text)) continue; // explicitly no shortcut
             if (TryParse(text, out var hk, out var err)) ok[action] = hk;
             else errors.Add($"{name}: {err}");
         }
@@ -86,10 +87,13 @@ public static class HotkeyParser
         return string.Join("+", parts);
     }
 
+    /// <summary>An empty value: the action was explicitly left without a shortcut (defaults don't refill it).</summary>
+    public static bool IsUnbound(string? text) => string.IsNullOrWhiteSpace(text);
+
     /// <summary>The entries <see cref="ParseAll"/> can't use (an unknown action or an unreadable key), with their values.</summary>
     public static List<(string Name, string Value)> Unreadable(Dictionary<string, string> map) =>
         map.Where(kv => !Enum.TryParse<HotkeyAction>(kv.Key, ignoreCase: true, out var a) || !Enum.IsDefined(a)
-                        || !TryParse(kv.Value, out _, out _))
+                        || (!IsUnbound(kv.Value) && !TryParse(kv.Value, out _, out _)))
             .Select(kv => (kv.Key, kv.Value))
             .ToList();
 

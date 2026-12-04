@@ -21,14 +21,15 @@ internal sealed class AppsModel(SettingsSession session)
             hidden: [OwnProcessName, "RibbonWin"], system: Settings.Defaults.Ignore);
     }
 
-    /// <summary>The Tile switch. Returns the confirmation to show (mockup wording).</summary>
-    public string SetTiled(AppRow row, string displayName, bool tiled)
+    /// <summary>The Tile switch. Returns what to show: the confirmation (mockup wording), or the not-saved warning.</summary>
+    public (string Message, bool Warning) SetTiled(AppRow row, string displayName, bool tiled)
     {
-        session.Save(session.Current with { Ignore = SettingsUi.SetTiled(session.Current.Ignore, row.ProcessName, tiled) });
+        var result = session.Save(session.Current with { Ignore = SettingsUi.SetTiled(session.Current.Ignore, row.ProcessName, tiled) });
         Rows = Rows.Select(r => r == row ? r with { Tiled = tiled } : r).ToList();
-        return tiled
+        if (!result.Saved) return (SettingsUi.NotSavedText, true);
+        return (tiled
             ? $"{displayName} is tiled again. Its windows join the strip."
-            : $"{displayName} won't be tiled. Its windows stay wherever you put them.";
+            : $"{displayName} won't be tiled. Its windows stay wherever you put them.", false);
     }
 
     public bool IsTiled(string processName) =>

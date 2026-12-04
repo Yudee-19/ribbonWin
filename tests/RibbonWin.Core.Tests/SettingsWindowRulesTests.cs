@@ -233,6 +233,40 @@ public sealed class SettingsWindowRulesTests
         Assert.Equal("Shown on all desktops, so it isn't tiled", AppsList.ReasonText(CantTileReason.Pinned));
     }
 
+    // ---- an explicitly unbound shortcut ----
+
+    [Fact]
+    public void EmptyShortcut_IsNoShortcut_NotAnError_AndDefaultsDontRefillIt()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "rw-empty-" + Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(dir, "settings.json");
+        try
+        {
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(path, "{\"version\": 2, \"hotkeys\": {\"stackLeft\": \"\"}}");
+            var (loaded, error) = SettingsStore.Load(path, Settings.Defaults);
+            Assert.Null(error);
+            Assert.Equal("", loaded.Hotkeys["stackLeft"]); // kept unbound, not refilled with Ctrl+Alt+K
+            var (ok, errors) = HotkeyParser.ParseAll(loaded.Hotkeys);
+            Assert.False(ok.ContainsKey(HotkeyAction.StackLeft));
+            Assert.Empty(errors);
+            Assert.Empty(HotkeyParser.Unreadable(loaded.Hotkeys));
+            Assert.True(HotkeyParser.IsUnbound("  "));
+            Assert.False(HotkeyParser.IsUnbound("Ctrl+K"));
+
+            SettingsStore.Save(path, loaded);
+            Assert.Equal("", SettingsStore.Load(path, Settings.Defaults).Settings.Hotkeys["stackLeft"]);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void NotSavedText() =>
+        Assert.Equal("This change couldn't be saved to the settings file. It applies until RibbonWin quits.", SettingsUi.NotSavedText);
+
     // ---- saving ----
 
     [Fact]

@@ -83,9 +83,9 @@ internal partial class ShortcutsPage : WpfControls.UserControl, ISettingsPageVie
             e.Handled = true; // wait for the key itself
             return;
         }
-        if (key == WpfInput.Key.Tab && mods == WpfInput.ModifierKeys.None)
+        if (key == WpfInput.Key.Tab && mods is WpfInput.ModifierKeys.None or WpfInput.ModifierKeys.Shift)
         {
-            StopListening(); // and let Tab move on
+            StopListening(); // and let Tab / Shift+Tab move focus on or back
             return;
         }
         e.Handled = true;
@@ -133,8 +133,11 @@ internal partial class ShortcutsPage : WpfControls.UserControl, ISettingsPageVie
     {
         StopListening();
         _messages.Clear();
-        _model.ResetAll();
+        bool saved = _model.ResetAll();
         Refresh();
+        ResetNote.Text = saved ? "All shortcuts are back to their defaults." : SettingsUi.NotSavedText;
+        ResetNote.SetResourceReference(WpfControls.TextBlock.ForegroundProperty,
+            saved ? "TextFillColorSecondaryBrush" : "SystemFillColorCautionBrush");
         ResetNote.Visibility = Wpf.Visibility.Visible;
         Motion.Rise(ResetNote, 4, 250);
     }

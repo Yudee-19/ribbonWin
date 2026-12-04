@@ -22,28 +22,34 @@ internal sealed class StripModel(SettingsSession session)
     public int Gap => S.Gap;
     public string GapLabel => SettingsUi.GapLabel(S.Gap);
 
-    /// <summary>The slider moved (by the user): replaces a custom gap too.</summary>
-    public void SetGap(int gap)
+    /// <summary>The slider's position for the stored gap (a custom gap sits at the nearest end).</summary>
+    public int GapStep => Math.Clamp(S.Gap, 0, SettingsUi.GapMax);
+
+    public bool GapIsCustom => SettingsUi.GapIsCustom(S.Gap);
+
+    /// <summary>The slider moved, or "Use 24 px" was clicked: replaces a custom gap too. <paramref name="saved"/> gets
+    /// whether settings.json was written.</summary>
+    public void SetGap(int gap, Action<bool> saved)
     {
         gap = Math.Clamp(gap, 0, SettingsUi.GapMax);
-        if (gap != S.Gap) session.SaveSoon(S with { Gap = gap });
+        if (gap != S.Gap) session.SaveSoon(S with { Gap = gap }, r => saved(r.Saved));
     }
 
     public double NewWidth => S.DefaultWidth;
     public string? NewWidthCustom => SettingsUi.CustomLabel(S.DefaultWidth, SettingsUi.NewWidthValues);
-    public void SetNewWidth(double width) => session.Save(S with { DefaultWidth = width });
+    /// <summary>False when settings.json couldn't be written.</summary>
+    public bool SetNewWidth(double width) => session.Save(S with { DefaultWidth = width }).Saved;
 
     public ChipState Chips => SettingsUi.WidthChips(S.WidthSteps);
     public string? StepsCustom => SettingsUi.CustomStepsLabel(S.WidthSteps);
 
     public string WidthsTitle => "Widths for " + SettingsSession.ShortcutName(S, HotkeyAction.CycleWidth, "the resize shortcut");
 
-    /// <summary>Flips a width chip. False (and nothing saved) when that would leave no width at all.</summary>
-    public bool ToggleChip(double chip)
+    /// <summary>Flips a width chip. Returns a warning for the row: refused (no width would be left) or not saved; null when fine.</summary>
+    public string? ToggleChip(double chip)
     {
-        if (SettingsUi.Toggle(S.WidthSteps, chip) is not { } steps) return false;
-        session.Save(S with { WidthSteps = steps });
-        return true;
+        if (SettingsUi.Toggle(S.WidthSteps, chip) is not { } steps) return "Keep at least one width.";
+        return session.Save(S with { WidthSteps = steps }).Saved ? null : SettingsUi.NotSavedText;
     }
 
     public bool StartWithWindows

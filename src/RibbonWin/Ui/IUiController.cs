@@ -3,6 +3,10 @@ using RibbonWin.Core.Ui;
 
 namespace RibbonWin.Ui;
 
+/// <param name="Saved">False when settings.json couldn't be written (the settings still apply for this run).</param>
+/// <param name="Taken">The shortcuts Windows refused.</param>
+internal sealed record SaveResult(bool Saved, IReadOnlyList<(HotkeyAction Action, Hotkey Key)> Taken);
+
 /// <summary>
 /// What the UI needs from the running app. The real one wraps <c>TilingController</c> (see TrayApp); <c>--preview-ui</c>
 /// uses <see cref="PreviewController"/>, which moves no windows. Everything is called and raised on the UI thread.
@@ -47,10 +51,10 @@ internal interface IUiController
 
     /// <summary>
     /// Saves <paramref name="settings"/> to settings.json, then applies it through the same path as a reload (tiler,
-    /// gestures, hotkeys). Returns the shortcuts Windows refused. A failed write is reported to the user; the settings
+    /// gestures, hotkeys). A failed write is notified once per run (Settings also says so on the row); the settings
     /// still apply for this run.
     /// </summary>
-    IReadOnlyList<(HotkeyAction Action, Hotkey Key)> SaveSettings(Settings settings);
+    SaveResult SaveSettings(Settings settings);
 
     /// <summary>True when the action's shortcut is registered (Windows didn't refuse it).</summary>
     bool IsShortcutActive(HotkeyAction action);

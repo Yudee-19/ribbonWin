@@ -33,7 +33,8 @@ internal sealed class HelpModel(SettingsSession session, Func<bool> showWelcome)
     public bool ShowWelcome() => showWelcome();
 
     /// <summary>Writes the defaults (ui-state.json, with "tour seen", is a separate file and is kept).</summary>
-    public void ResetAll() => session.Save(Settings.Defaults);
+    /// <summary>False when settings.json couldn't be written (the defaults still apply this run).</summary>
+    public bool ResetAll() => session.Save(Settings.Defaults).Saved;
 
     public void OpenSettingsFile()
     {

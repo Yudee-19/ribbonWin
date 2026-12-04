@@ -27,7 +27,7 @@
             <Button Content="Copy" MinWidth="80" Click="OnCopy" AutomationProperties.Name="Copy diagnostic info" />
         </c:SettingRow>
         <c:SettingRow x:Name="ReportRow" Title="Report a problem"
-                      Text="Opens the issue page with your diagnostic info filled in."
+                      Text="Opens the issue page. Copies your diagnostic info first, so you can paste it in."
                       Icon="M3,6 h14 v9 h-14 Z M3,6 l7,5 7,-5">
             <Button Content="Report" MinWidth="80" Click="OnReport" AutomationProperties.Name="Report a problem" />
         </c:SettingRow>

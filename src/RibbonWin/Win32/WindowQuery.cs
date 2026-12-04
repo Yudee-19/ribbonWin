@@ -22,8 +22,7 @@ internal sealed class WindowQuery(VirtualDesktops desktops)
         long exStyle = GetWindowLongPtr(hwnd, GWL_EXSTYLE);
         bool hasCaption = (style & WS_CAPTION) == WS_CAPTION;
 
-        GetWindowThreadProcessId(hwnd, out var pid);
-        var (processName, elevated) = ProcessInfo(pid);
+        var (processName, elevated) = ProcessInfo(AppProcessId(hwnd));
 
         return new WindowFacts(
             Hwnd: hwnd,
@@ -87,10 +86,59 @@ internal sealed class WindowQuery(VirtualDesktops desktops)
 
     public string ClassName(nint hwnd) => ReadClassName(hwnd);
 
-    /// <summary>The full path of the window's process image, or null if it can't be read.</summary>
-    public static string? ImagePath(nint hwnd)
+    private const string FrameClass = "ApplicationFrameWindow";
+    private const string CoreWindowClass = "Windows.UI.Core.CoreWindow";
+    private const int HostedCacheLimit = 256;
+    private static readonly Lock HostedGate = new();
+    /// <summary>Frame window → the Store app last seen inside it (pid and process name).</summary>
+    private static readonly Dictionary<nint, (uint Pid, string Name)> Hosted = [];
+
+    /// <summary>
+    /// The process that owns the app shown in a top-level window: usually the window's own process. A Store (UWP) app's
+    /// top-level window is an ApplicationFrameWindow of ApplicationFrameHost, shared by every Store app; the app itself is
+    /// the frame's child CoreWindow, in the app's own process (CalculatorApp, ...). That process is what the tiler, the
+    /// ignore list and Settings › Apps go by, so turning off one Store app doesn't turn off all of them.
+    /// <para>Limits: while a Store app is suspended or minimized Windows may take the CoreWindow out of its frame. Then
+    /// the app last seen in that frame is used if it still runs under the same name; a frame never seen with its app
+    /// (for example one that was minimized before RibbonWin started) counts as ApplicationFrameHost until it is shown.</para>
+    /// </summary>
+    public static uint AppProcessId(nint hwnd)
     {
         GetWindowThreadProcessId(hwnd, out var pid);
+        if (ReadClassName(hwnd) != FrameClass) return pid;
+        var core = UiNative.FindWindowEx(hwnd, 0, CoreWindowClass, null);
+        if (core != 0)
+        {
+            GetWindowThreadProcessId(core, out var app);
+            if (app != 0 && app != pid)
+            {
+                Remember(hwnd, app);
+                return app;
+            }
+        }
+        lock (HostedGate)
+        {
+            if (Hosted.TryGetValue(hwnd, out var last) && ProcessInfo(last.Pid).Name == last.Name) return last.Pid;
+        }
+        return pid;
+    }
+
+    private static void Remember(nint frame, uint app)
+    {
+        var name = ProcessInfo(app).Name;
+        if (name.Length == 0) return;
+        lock (HostedGate)
+        {
+            if (Hosted.Count >= HostedCacheLimit)
+                foreach (var gone in Hosted.Keys.Where(h => !IsWindow(h)).ToList()) Hosted.Remove(gone);
+            Hosted[frame] = (app, name);
+        }
+    }
+
+    /// <summary>The full path of the image of the window's app process (<see cref="AppProcessId"/>), or null if unreadable.</summary>
+    public static string? ImagePath(nint hwnd)
+    {
+        var pid = AppProcessId(hwnd);
         var process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
         if (process == 0) return null;
         try

@@ -18,6 +18,7 @@ internal sealed class SettingsSession : IDisposable
 
     private readonly DispatcherTimer _timer;
     private Settings? _pending;
+    private Action<SaveResult>? _pendingDone;
 
     public SettingsSession(IUiController controller)
     {
@@ -35,18 +36,20 @@ internal sealed class SettingsSession : IDisposable
     /// <summary>Raised after the settings changed (saved here, or reloaded from the file). Pages refresh their controls.</summary>
     public event Action? Changed;
 
-    /// <summary>Saves and applies now. Returns the shortcuts Windows refused.</summary>
-    public IReadOnlyList<(HotkeyAction Action, Hotkey Key)> Save(Settings settings)
+    /// <summary>Saves and applies now.</summary>
+    public SaveResult Save(Settings settings)
     {
         _timer.Stop();
         _pending = null;
+        _pendingDone = null;
         return Controller.SaveSettings(settings);
     }
 
-    /// <summary>Saves after the value has been still for a moment (sliders).</summary>
-    public void SaveSoon(Settings settings)
+    /// <summary>Saves after the value has been still for a moment (sliders); <paramref name="done"/> gets the result.</summary>
+    public void SaveSoon(Settings settings, Action<SaveResult>? done = null)
     {
         _pending = settings;
+        _pendingDone = done;
         _timer.Stop();
         _timer.Start();
     }
@@ -54,7 +57,10 @@ internal sealed class SettingsSession : IDisposable
     public void Flush()
     {
         _timer.Stop();
-        if (_pending is { } settings) Save(settings);
+        if (_pending is not { } settings) return;
+        var done = _pendingDone;
+        var result = Save(settings);
+        done?.Invoke(result);
     }
 
     public void Dispose()

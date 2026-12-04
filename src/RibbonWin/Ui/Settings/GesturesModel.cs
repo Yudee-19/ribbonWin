@@ -11,7 +11,7 @@ internal sealed class GesturesModel(SettingsSession session)
 
     public ReadinessState Readiness { get; private set; } = ReadinessState.Ready;
 
-    /// <summary>Reads the touchpad and Windows' swipe setting again (on show, and when the window gets focus back).</summary>
+    /// <summary>Reads the touchpad and Windows' swipe setting again (each time the page is shown).</summary>
     public void CheckReadiness() => Readiness = C.GestureReadiness();
 
     public (string Title, string Text) ReadinessText => Readiness switch
@@ -25,7 +25,8 @@ internal sealed class GesturesModel(SettingsSession session)
     public void OpenTouchpadSettings() => C.OpenTouchpadSettings();
 
     public bool Gestures => S.Gestures;
-    public void SetGestures(bool on) => session.Save(S with { Gestures = on });
+    /// <summary>False when settings.json couldn't be written (likewise below).</summary>
+    public bool SetGestures(bool on) => session.Save(S with { Gestures = on }).Saved;
 
     public double Sensitivity => S.GestureSensitivity;
 
@@ -42,13 +43,16 @@ internal sealed class GesturesModel(SettingsSession session)
 
     public string SlideLabel => SettingsUi.SlideDistanceLabel(S.GestureSensitivity);
 
-    /// <summary>The slider moved (by the user): replaces a custom value too.</summary>
-    public void SetStep(int step)
+    public bool SlideIsCustom => SettingsUi.StepForSensitivity(S.GestureSensitivity) == 0;
+
+    /// <summary>The slider moved, or "Use Normal" was clicked: replaces a custom value too.</summary>
+    public void SetStep(int step, Action<bool> saved)
     {
         var value = SettingsUi.SensitivityForStep(Math.Clamp(step, 1, 5));
-        if (Math.Abs(value - S.GestureSensitivity) > 1e-9) session.SaveSoon(S with { GestureSensitivity = value });
+        if (Math.Abs(value - S.GestureSensitivity) > 1e-9)
+            session.SaveSoon(S with { GestureSensitivity = value }, r => saved(r.Saved));
     }
 
     public bool AltWheel => S.AltWheel;
-    public void SetAltWheel(bool on) => session.Save(S with { AltWheel = on });
+    public bool SetAltWheel(bool on) => session.Save(S with { AltWheel = on }).Saved;
 }

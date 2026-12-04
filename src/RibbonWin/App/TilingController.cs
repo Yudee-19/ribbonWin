@@ -111,7 +111,8 @@ internal sealed partial class TilingController : IDisposable
         if (!Paused)
         {
             ReleaseIgnored();
-            if (before.Except(s.Ignore, StringComparer.OrdinalIgnoreCase).Any()) AdoptUnmanaged();
+            var turnedOn = new HashSet<string>(before.Except(s.Ignore, StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
+            if (turnedOn.Count > 0) AdoptTurnedOn(turnedOn);
         }
         RelayoutAll();
     }
@@ -127,18 +128,43 @@ internal sealed partial class TilingController : IDisposable
                 Unmanage(hwnd, found.Key, "its app was turned off in Settings");
                 continue;
             }
-            // Minimized (a remembered slot) or hidden: just forget it, so it isn't re-tiled or moved on quit.
+            // Minimized (a remembered slot) or hidden: put its restore position back to where it was before RibbonWin
+            // (as Unmanage does), then forget it, so it isn't re-tiled, and comes back where the user had it.
+            if (_originals.Remove(hwnd, out var o))
+            {
+                try
+                {
+                    if (_query.Exists(hwnd))
+                    {
+                        var target = RestoreTarget(o.Original, Monitors.All());
+                        if (_query.IsMinimized(hwnd)) _mover.RestoreMinimized(hwnd, target, o.WasMaximized);
+                        else _mover.Restore(hwnd, target, o.WasMaximized, IsOnCurrentDesktopOrFalse(hwnd));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log.Error($"Restoring 0x{hwnd:X} failed.", ex);
+                }
+            }
             _workspace.Forget(hwnd);
-            _originals.Remove(hwnd);
             _names.Remove(hwnd);
+            Log.Info($"0x{hwnd:X} (not in a strip) is no longer managed: its app was turned off in Settings.");
         }
     }
 
-    /// <summary>An app was turned on again: its open windows join the strip like new windows.</summary>
-    private void AdoptUnmanaged()
+    /// <summary>
+    /// Apps turned on again (<paramref name="names"/>: process or class names just removed from the ignore list): only
+    /// their open windows join the strip, like new windows. Other unmanaged windows are left alone.
+    /// </summary>
+    private void AdoptTurnedOn(HashSet<string> names)
     {
+        var current = CurrentDesktopNow();
         foreach (var hwnd in _query.TopLevelWindows())
-            if (_workspace.Find(hwnd) is null && _query.IsVisible(hwnd)) Adopt(hwnd, afterFocused: false);
+        {
+            if (_workspace.Find(hwnd) is not null || !_query.IsVisible(hwnd)) continue;
+            var facts = _query.Facts(hwnd, current);
+            if (names.Contains(facts.ProcessName) || names.Contains(facts.ClassName)) Adopt(hwnd, afterFocused: false);
+        }
     }
 
     /// <summary>

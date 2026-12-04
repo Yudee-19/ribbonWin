@@ -50,8 +50,8 @@ internal partial class SettingsWindow : Wpf.Window
         _controller.PausedChanged += OnStatusChanged;
         _controller.StatusChanged += OnStatusChanged;
         _theme.Changed += ShowIcon;
-        // Back from Windows Settings (the touchpad page) or another app: re-check what may have changed there.
-        Activated += (_, _) => _current?.OnShown();
+        // Pages re-read what can change outside (touchpad readiness, open apps) when they are shown, not on every
+        // activation, so coming back to the window keeps a page's inline messages.
         Deactivated += (_, _) => _current?.OnHidden();
         Closed += (_, _) =>
         {

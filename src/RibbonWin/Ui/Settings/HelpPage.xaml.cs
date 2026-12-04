@@ -36,9 +36,11 @@ internal partial class HelpPage : WpfControls.UserControl, ISettingsPageView
     private void OnReport(object sender, Wpf.RoutedEventArgs e)
     {
         if (!CopyDiagnostics()) return;
-        Say(ReportRow, _model.OpenReportPage()
-            ? "Your diagnostic info is on the clipboard. Paste it into the report."
-            : "The report page didn't open. Your diagnostic info is on the clipboard.", warning: !_model.CanReport);
+        if (_model.OpenReportPage())
+            Say(ReportRow, "Your diagnostic info is on the clipboard. Paste it into the report.");
+        else
+            Say(ReportRow, $"The report page didn't open. Your diagnostic info is on the clipboard; the page is {AppInfo.ReportProblemUrl}",
+                warning: true);
     }
 
     private void OnTour(object sender, Wpf.RoutedEventArgs e)
@@ -62,9 +64,10 @@ internal partial class HelpPage : WpfControls.UserControl, ISettingsPageView
 
     private void OnConfirmReset(object sender, Wpf.RoutedEventArgs e)
     {
-        _model.ResetAll();
+        bool saved = _model.ResetAll();
         ShowConfirm(false);
-        Say(ResetRow, "All settings are back to their defaults.");
+        if (saved) Say(ResetRow, "All settings are back to their defaults.");
+        else Say(ResetRow, Core.Ui.SettingsUi.NotSavedText, warning: true);
         ResetButton.Focus();
     }
 

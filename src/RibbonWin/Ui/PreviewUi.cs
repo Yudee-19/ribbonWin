@@ -13,6 +13,7 @@ namespace RibbonWin.Ui;
 /// <item><c>--page=NAME</c> opens only Settings, at that page (strip, shortcuts, gestures, layouts, apps, help).</item>
 /// <item><c>--theme=light|dark</c> forces light or dark instead of following Windows (for screenshots of both).</item>
 /// <item><c>--custom</c> starts from values the controls can't show (they read "Custom (...)").</item>
+/// <item><c>--readonly</c> makes every save fail, as if settings.json couldn't be written.</item>
 /// </list>
 /// </summary>
 internal static class PreviewUi
@@ -23,9 +24,10 @@ internal static class PreviewUi
         var page = Arg("--page");
         bool? forceLight = Arg("--theme")?.ToLowerInvariant() switch { "light" => true, "dark" => false, _ => null };
         bool custom = args.Contains("--custom", StringComparer.OrdinalIgnoreCase);
+        bool readOnly = args.Contains("--readonly", StringComparer.OrdinalIgnoreCase);
 
         SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
-        var controller = new PreviewController(custom);
+        var controller = new PreviewController(custom, readOnly);
         using var ui = new UiHost(controller, ex =>
         {
             Log.Error("Preview UI crashed.", ex);
@@ -65,10 +67,12 @@ internal sealed class PreviewController : IUiController
     private static readonly Hotkey TakenByAnotherApp = new(KeyModifiers.Ctrl | KeyModifiers.Alt, 'T');
     private readonly HashSet<HotkeyAction> _registered = [];
     private HashSet<HotkeyAction> _activeBeforeSuspend = [];
+    private readonly bool _readOnly;
     private bool _suspended;
 
-    public PreviewController(bool custom)
+    public PreviewController(bool custom, bool readOnly)
     {
+        _readOnly = readOnly;
         var s = Settings.Defaults with { Ignore = [.. Settings.Defaults.Ignore, "Spotify"] };
         if (custom) s = s with { Gap = 40, DefaultWidth = 0.4, WidthSteps = [1.0 / 3, 0.5, 0.6, 1.0], GestureSensitivity = 0.4 };
         Settings = s;
@@ -102,13 +106,13 @@ internal sealed class PreviewController : IUiController
     public void OpenSettingsFile() => Log.Info("(preview) Open settings file.");
     public void ReloadSettings() => Log.Info("(preview) Reload settings.");
 
-    public IReadOnlyList<(HotkeyAction Action, Hotkey Key)> SaveSettings(Settings settings)
+    public SaveResult SaveSettings(Settings settings)
     {
-        Log.Info("(preview) Settings saved (in memory only).");
+        Log.Info(_readOnly ? "(preview) Settings applied; saving \"failed\" (--readonly)." : "(preview) Settings saved (in memory only).");
         Settings = settings;
         var taken = Register();
         SettingsChanged?.Invoke();
-        return taken;
+        return new(!_readOnly, taken);
     }
 
     public bool IsShortcutActive(HotkeyAction action) =>

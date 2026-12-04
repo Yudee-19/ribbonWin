@@ -32,7 +32,12 @@ internal partial class StripPage : WpfControls.UserControl, ISettingsPageView
                 Tag = value,
             };
             Wpf.Automation.AutomationProperties.SetName(button, "New window width " + Spoken(value));
-            button.Checked += (_, _) => { if (!_updating) _model.SetNewWidth((double)button.Tag); };
+            button.Checked += (_, _) =>
+            {
+                if (_updating) return;
+                bool saved = _model.SetNewWidth((double)button.Tag);
+                Warn(NewWidthRow, saved ? null : SettingsUi.NotSavedText);
+            };
             _widths.Add(button);
             NewWidthSegments.Children.Add(button);
         }
@@ -72,19 +77,23 @@ internal partial class StripPage : WpfControls.UserControl, ISettingsPageView
             PauseButton.Visibility = paused ? Wpf.Visibility.Collapsed : Wpf.Visibility.Visible;
             ResumeButton.Visibility = paused ? Wpf.Visibility.Visible : Wpf.Visibility.Collapsed;
 
-            GapSlider.Value = Math.Min(_model.Gap, SettingsUi.GapMax);
+            GapSlider.Value = _model.GapStep;
             GapValue.Text = _model.GapLabel;
+            // A custom gap can't be picked by its own slider position (no change): offer the nearest one.
+            UseGap.Content = $"Use {SettingsUi.GapLabel(_model.GapStep)}";
+            UseGap.Visibility = _model.GapIsCustom ? Wpf.Visibility.Visible : Wpf.Visibility.Collapsed;
             _preview.Gap = _model.Gap;
             _preview.LastWidth = _model.NewWidth;
 
             foreach (var b in _widths) b.IsChecked = Math.Abs((double)b.Tag - _model.NewWidth) < 1e-6;
-            NewWidthRow.Message = _model.NewWidthCustom is { } custom ? $"Now {custom}. Pick a width to replace it." : null;
+            // A row's warning (refused or not saved) stays until that row is changed again.
+            if (!NewWidthRow.IsWarning)
+                NewWidthRow.Message = _model.NewWidthCustom is { } custom ? $"Now {custom}. Pick a width to replace it." : null;
 
             var chips = _model.Chips;
             for (int i = 0; i < _chips.Count; i++) _chips[i].IsChecked = chips.On[i];
             StepsRow.Title = _model.WidthsTitle;
             Wpf.Automation.AutomationProperties.SetName(StepChips, _model.WidthsTitle);
-            // A refused toggle's warning stays until the next chip click.
             if (!StepsRow.IsWarning) StepsRow.Message = _model.StepsCustom is { } steps ? $"Also {steps}, kept as you set it." : null;
 
             StartSwitch.IsChecked = _model.StartWithWindows;
@@ -104,22 +113,41 @@ internal partial class StripPage : WpfControls.UserControl, ISettingsPageView
     private void OnGapChanged(object sender, Wpf.RoutedPropertyChangedEventArgs<double> e)
     {
         if (_updating) return;
-        int gap = (int)Math.Round(e.NewValue);
-        _model.SetGap(gap);
+        SetGap((int)Math.Round(e.NewValue));
+    }
+
+    private void OnUseGap(object sender, Wpf.RoutedEventArgs e) => SetGap(_model.GapStep);
+
+    private void SetGap(int gap)
+    {
+        Warn(GapRow, null);
+        _model.SetGap(gap, saved => Warn(GapRow, saved ? null : SettingsUi.NotSavedText));
         GapValue.Text = SettingsUi.GapLabel(gap);
+        UseGap.Visibility = Wpf.Visibility.Collapsed;
         _preview.Gap = gap;
     }
 
     private void OnChip(WpfControls.CheckBox chip)
     {
         if (_updating) return;
-        StepsRow.IsWarning = false;
-        if (!_model.ToggleChip((double)chip.Tag))
+        Warn(StepsRow, null);
+        var warning = _model.ToggleChip((double)chip.Tag);
+        Refresh(); // the chips show the real steps (a refused toggle flips back)
+        Warn(StepsRow, warning);
+    }
+
+    /// <summary>A warning on a row; null clears a warning (the next refresh shows the row's usual note again).</summary>
+    private static void Warn(SettingRow row, string? warning)
+    {
+        if (warning is null)
         {
-            StepsRow.IsWarning = true;
-            StepsRow.Message = "Keep at least one width.";
+            if (!row.IsWarning) return;
+            row.IsWarning = false;
+            row.Message = null;
+            return;
         }
-        Refresh();
+        row.IsWarning = true;
+        row.Message = warning;
     }
 
     private void OnStartWithWindows(object sender, Wpf.RoutedEventArgs e)

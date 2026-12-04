@@ -32,9 +32,10 @@
         </Border>
 
         <TextBlock Style="{StaticResource RwSectionTitle}" Text="Spacing" />
-        <c:SettingRow Title="Gap between windows" Text="Space around and between windows, in pixels."
+        <c:SettingRow x:Name="GapRow" Title="Gap between windows" Text="Space around and between windows, in pixels."
                       Icon="M2,4 h6 v12 h-6 Z M12,4 h6 v12 h-6 Z">
             <StackPanel Orientation="Horizontal">
+                <Button x:Name="UseGap" Style="{StaticResource RwLinkButton}" Click="OnUseGap" Visibility="Collapsed" />
                 <TextBlock x:Name="GapValue" Style="{StaticResource RwValue}" />
                 <Slider x:Name="GapSlider" Style="{StaticResource RwSlider}" Minimum="0" Maximum="24"
                         AutomationProperties.Name="Gap between windows" ValueChanged="OnGapChanged" />

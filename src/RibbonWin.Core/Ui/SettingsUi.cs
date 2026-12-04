@@ -13,6 +13,9 @@ public static class SettingsUi
     private static readonly double[] Sensitivities = [0.75, 1.1, 1.5, 2.0, 2.6];
     public static readonly double[] ChipValues = [0.25, 1.0 / 3, 0.5, 2.0 / 3, 0.75, 1.0];
 
+    /// <summary>The inline warning on a Settings row whose change couldn't be written to settings.json.</summary>
+    public const string NotSavedText = "This change couldn't be saved to the settings file. It applies until RibbonWin quits.";
+
     /// <summary>The gap slider's range is 0 to this; larger stored gaps show as Custom.</summary>
     public const int GapMax = 24;
 

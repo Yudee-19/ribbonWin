@@ -31,6 +31,8 @@ internal sealed class TrayApp : ApplicationContext, IUiController
     private bool _hotkeysSuspended;
     /// <summary>The registered actions when recording started: what "active" means while suspended.</summary>
     private HashSet<HotkeyAction> _activeBeforeSuspend = [];
+    /// <summary>"Your change couldn't be saved" was notified this run (Settings repeats it inline on each row).</summary>
+    private bool _notSavedNotified;
 
     /// <param name="settingsError">An error from loading settings at startup, shown as a notification.</param>
     /// <param name="onCrash">The UI-thread crash path; WPF dispatcher exceptions are routed to it.</param>
@@ -160,20 +162,23 @@ internal sealed class TrayApp : ApplicationContext, IUiController
         NotifyHotkeyProblems(settings, Apply(settings));
     }
 
-    public IReadOnlyList<(HotkeyAction Action, Hotkey Key)> SaveSettings(Settings settings)
+    public SaveResult SaveSettings(Settings settings)
     {
-        if (_disposed) return [];
+        if (_disposed) return new(false, []);
+        bool saved = true;
         try
         {
             SettingsStore.Save(_settingsPath, settings);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            saved = false;
             Log.Error($"Saving {_settingsPath} failed.", ex);
-            _notifier.Show(Notices.SettingsNotSaved(Path.GetDirectoryName(_settingsPath) ?? _settingsPath));
+            if (!_notSavedNotified) _notifier.Show(Notices.SettingsNotSaved(Path.GetDirectoryName(_settingsPath) ?? _settingsPath));
+            _notSavedNotified = true;
         }
         // Settings shows taken shortcuts on its Shortcuts page, so no notification here.
-        return Apply(settings);
+        return new(saved, Apply(settings));
     }
 
     public bool IsShortcutActive(HotkeyAction action) =>

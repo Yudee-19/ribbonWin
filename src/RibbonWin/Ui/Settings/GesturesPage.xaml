@@ -24,13 +24,14 @@
             </DockPanel>
         </Border>
 
-        <c:SettingRow Title="Three-finger gestures" Text="Slide the strip, Task View, show the desktop."
+        <c:SettingRow x:Name="GesturesRow" Title="Three-finger gestures" Text="Slide the strip, Task View, show the desktop."
                       Icon="M2.5,4 h15 v12 h-15 Z">
             <c:ToggleSwitch x:Name="GesturesSwitch" AutomationProperties.Name="Three-finger gestures" Checked="OnGestures" Unchecked="OnGestures" />
         </c:SettingRow>
-        <c:SettingRow Title="Slide distance" Text="How far the strip moves for one full swipe."
+        <c:SettingRow x:Name="SlideRow" Title="Slide distance" Text="How far the strip moves for one full swipe."
                       Icon="M3,10 h14 M13,6 l4,4 -4,4">
             <StackPanel Orientation="Horizontal">
+                <Button x:Name="UseStep" Style="{StaticResource RwLinkButton}" Click="OnUseStep" Visibility="Collapsed" />
                 <TextBlock x:Name="SlideValue" Style="{StaticResource RwValue}" MinWidth="80" />
                 <Slider x:Name="SlideSlider" Style="{StaticResource RwSlider}" Minimum="1" Maximum="5"
                         AutomationProperties.Name="Slide distance" ValueChanged="OnSlide" />
@@ -44,7 +45,7 @@
                 <ContentControl x:Name="TryHost" Height="130" Focusable="False" />
             </StackPanel>
         </Border>
-        <c:SettingRow Title="Alt + mouse wheel slides the strip" Text="For a mouse. On the touchpad, use three fingers."
+        <c:SettingRow x:Name="WheelRow" Title="Alt + mouse wheel slides the strip" Text="For a mouse. On the touchpad, use three fingers."
                       Icon="M10,2.5 A4,4 0 0 1 14,6.5 V13.5 A4,4 0 0 1 6,13.5 V6.5 A4,4 0 0 1 10,2.5 Z M10,6 V9">
             <c:ToggleSwitch x:Name="WheelSwitch" AutomationProperties.Name="Alt and mouse wheel slides the strip" Checked="OnWheel" Unchecked="OnWheel" />
         </c:SettingRow>

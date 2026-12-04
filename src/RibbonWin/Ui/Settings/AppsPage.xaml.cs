@@ -5,11 +5,16 @@ using WpfControls = System.Windows.Controls;
 
 namespace RibbonWin.Ui.Preferences;
 
-/// <summary>Settings › Apps (mockup "Apps" pane). The list is read again each time the page is shown or the window gets focus back.</summary>
+/// <summary>
+/// Settings › Apps (mockup "Apps" pane). The list is read again each time the page is shown, and with Refresh; a row's
+/// confirmation survives that.
+/// </summary>
 internal partial class AppsPage : WpfControls.UserControl, ISettingsPageView
 {
     private readonly AppsModel _model;
     private readonly List<Row> _rows = [];
+    /// <summary>The last message of each app's switch (by process name), shown again after the list is reloaded.</summary>
+    private readonly Dictionary<string, (string Text, bool Warning)> _messages = new(StringComparer.OrdinalIgnoreCase);
 
     public AppsPage(SettingsSession session)
     {
@@ -26,6 +31,7 @@ internal partial class AppsPage : WpfControls.UserControl, ISettingsPageView
         foreach (var app in _model.Rows)
         {
             var row = new Row(app, this);
+            if (_messages.TryGetValue(app.ProcessName, out var message)) row.Say(message.Text, message.Warning, rise: false);
             _rows.Add(row);
             List.Children.Add(row.Card);
         }
@@ -41,6 +47,8 @@ internal partial class AppsPage : WpfControls.UserControl, ISettingsPageView
     }
 
     private void OnSearch(object sender, WpfControls.TextChangedEventArgs e) => Filter();
+
+    private void OnRefresh(object sender, Wpf.RoutedEventArgs e) => OnShown();
 
     private void Filter()
     {
@@ -137,10 +145,20 @@ internal partial class AppsPage : WpfControls.UserControl, ISettingsPageView
         {
             if (_updating) return;
             bool tiled = _switch!.IsChecked == true;
-            _message.Text = _page._model.SetTiled(App, _displayName, tiled);
-            _message.Visibility = Wpf.Visibility.Visible;
-            Motion.Rise(_message, 4, 250);
+            var (text, warning) = _page._model.SetTiled(App, _displayName, tiled);
+            _page._messages[App.ProcessName] = (text, warning);
+            Say(text, warning, rise: true);
             ShowTiled(tiled);
+        }
+
+        public void Say(string text, bool warning, bool rise)
+        {
+            _message.Text = text;
+            _message.SetResourceReference(WpfControls.TextBlock.ForegroundProperty,
+                warning ? "SystemFillColorCautionBrush" : "TextFillColorSecondaryBrush");
+            _message.Visibility = Wpf.Visibility.Visible;
+            if (_switch is not null) Wpf.Automation.AutomationProperties.SetHelpText(_switch, text);
+            if (rise) Motion.Rise(_message, 4, 250);
         }
 
         private async Task LoadIdentity(string path)

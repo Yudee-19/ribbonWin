@@ -15,7 +15,7 @@ internal sealed partial class TilingController
     public IReadOnlyList<AppWindow> AppWindows()
     {
         var current = CurrentDesktopNow();
-        var paths = new Dictionary<uint, string?>();
+        var paths = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         var result = new List<AppWindow>();
         foreach (var hwnd in _query.TopLevelWindows())
         {
@@ -25,8 +25,8 @@ internal sealed partial class TilingController
             if (string.Equals(facts.ProcessName, OwnProcessName, StringComparison.OrdinalIgnoreCase)) continue;
             if (!managed && !AppsList.IsAppWindow(facts, _query.Title(hwnd).Length > 0)) continue;
             var reason = managed ? CantTileReason.None : AppsList.ReasonFor(facts, _query.SelfElevated);
-            Native.GetWindowThreadProcessId(hwnd, out var pid);
-            if (!paths.TryGetValue(pid, out var path)) paths[pid] = path = WindowQuery.ImagePath(hwnd);
+            // Cached per app name: Store apps share one frame-host process, so a pid key would mix them up.
+            if (!paths.TryGetValue(facts.ProcessName, out var path)) paths[facts.ProcessName] = path = WindowQuery.ImagePath(hwnd);
             result.Add(new AppWindow(facts.ProcessName, path, reason));
         }
         return result;

@@ -5,11 +5,15 @@
         <TextBlock Style="{StaticResource RwPageTitle}" Text="Apps" />
         <TextBlock Style="{StaticResource RwIntro}"
                    Text="Turn an app off to keep it out of the strip. It stays wherever you put it." />
-        <Grid>
-            <TextBox x:Name="Search" FontSize="14" Margin="0,0,0,12" TextChanged="OnSearch"
-                     AutomationProperties.Name="Search apps" />
-            <TextBlock x:Name="SearchHint" Style="{StaticResource RwSearchHint}" Text="Search apps" />
-        </Grid>
+        <DockPanel>
+            <Button DockPanel.Dock="Right" Content="Refresh" MinWidth="80" Margin="8,0,0,12" VerticalAlignment="Top"
+                    Click="OnRefresh" AutomationProperties.Name="Refresh the list of apps" />
+            <Grid>
+                <TextBox x:Name="Search" FontSize="14" Margin="0,0,0,12" TextChanged="OnSearch"
+                         AutomationProperties.Name="Search apps" />
+                <TextBlock x:Name="SearchHint" Style="{StaticResource RwSearchHint}" Text="Search apps" />
+            </Grid>
+        </DockPanel>
         <StackPanel x:Name="List" />
         <TextBlock x:Name="Empty" Style="{StaticResource RwNote}" Visibility="Collapsed" />
     </StackPanel>

@@ -1,0 +1,122 @@
+namespace RibbonWin.Core;
+
+/// <summary>One touchpad sample: contact centroid normalized 0..1 across the pad (Y grows downward).</summary>
+public readonly record struct TouchFrame(double TimeMs, int Contacts, double X, double Y);
+
+public abstract record GestureEvent;
+public sealed record SlideStarted : GestureEvent;
+/// <summary>DeltaX is the change in pad fraction since the last event.</summary>
+public sealed record SlideMoved(double DeltaX) : GestureEvent;
+/// <summary>VelocityX is in pad fractions per second over the last 80 ms.</summary>
+public sealed record SlideEnded(double VelocityX) : GestureEvent;
+public sealed record SwipedUp : GestureEvent;
+public sealed record SwipedDown : GestureEvent;
+
+/// <summary>Turns touchpad frames into three-finger slide / swipe events. Pure logic, no I/O.</summary>
+public sealed class GestureRecognizer
+{
+    private const int Fingers = 3;
+    private const double LockTravel = 0.03;
+    private const double SwipeTravel = 0.08;
+    private const double VelocityWindowMs = 80;
+
+    private enum Phase { Idle, Undecided, Sliding, Vertical, Done, Blocked }
+
+    private Phase _phase = Phase.Idle;
+    private double _startX, _startY, _lastX;
+    private readonly List<(double T, double X)> _samples = new();
+
+    public IReadOnlyList<GestureEvent> Feed(TouchFrame f)
+    {
+        var events = new List<GestureEvent>();
+
+        if (f.Contacts == 0) { EndActive(events); return events; }
+
+        if (f.Contacts > Fingers)
+        {
+            // 4+ fingers: end any active gesture, then stay silent until all fingers lift.
+            EndActive(events);
+            _phase = Phase.Blocked;
+            return events;
+        }
+
+        if (f.Contacts < Fingers)
+        {
+            if (_phase == Phase.Blocked) return events;
+            EndActive(events);
+            _phase = Phase.Idle;
+            return events;
+        }
+
+        // Exactly 3 contacts.
+        switch (_phase)
+        {
+            case Phase.Blocked:
+            case Phase.Done:
+                return events;
+            case Phase.Idle:
+                _startX = _lastX = f.X;
+                _startY = f.Y;
+                _samples.Clear();
+                AddSample(f);
+                _phase = Phase.Undecided;
+                return events;
+        }
+
+        AddSample(f);
+        double dx = f.X - _startX, dy = f.Y - _startY;
+
+        if (_phase == Phase.Undecided)
+        {
+            if (Math.Abs(dx) <= LockTravel && Math.Abs(dy) <= LockTravel) return events;
+            if (Math.Abs(dx) >= Math.Abs(dy))
+            {
+                _phase = Phase.Sliding;
+                events.Add(new SlideStarted());
+                events.Add(new SlideMoved(dx));
+                _lastX = f.X;
+                return events;
+            }
+            _phase = Phase.Vertical;
+        }
+
+        if (_phase == Phase.Sliding)
+        {
+            events.Add(new SlideMoved(f.X - _lastX));
+            _lastX = f.X;
+        }
+        else if (_phase == Phase.Vertical && Math.Abs(dy) > SwipeTravel)
+        {
+            events.Add(dy < 0 ? new SwipedUp() : new SwipedDown());
+            _phase = Phase.Done;
+        }
+        return events;
+    }
+
+    private void EndActive(List<GestureEvent> events)
+    {
+        if (_phase == Phase.Sliding) events.Add(new SlideEnded(Velocity()));
+        _samples.Clear();
+        _phase = Phase.Idle;
+    }
+
+    private void AddSample(TouchFrame f)
+    {
+        _samples.Add((f.TimeMs, f.X));
+        // Keep the newest sample at or before the cutoff, drop anything older.
+        double cutoff = f.TimeMs - VelocityWindowMs;
+        int keepFrom = 0;
+        for (int i = 0; i < _samples.Count; i++)
+            if (_samples[i].T <= cutoff) keepFrom = i;
+        if (keepFrom > 0) _samples.RemoveRange(0, keepFrom);
+    }
+
+    private double Velocity()
+    {
+        if (_samples.Count < 2) return 0;
+        var first = _samples[0];
+        var last = _samples[^1];
+        double elapsed = last.T - first.T;
+        return elapsed <= 0 ? 0 : (last.X - first.X) / (elapsed / 1000.0);
+    }
+}

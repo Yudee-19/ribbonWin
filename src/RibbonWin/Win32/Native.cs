@@ -62,6 +62,21 @@ internal static class Native
 
     public const uint GA_ROOT = 2;
 
+    // Window placement
+    public const int SW_SHOWMINNOACTIVE = 7;
+    public const uint WPF_RESTORETOMAXIMIZED = 0x0002;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct WINDOWPLACEMENT
+    {
+        public int length;
+        public uint flags;
+        public int showCmd;
+        public POINT ptMinPosition;
+        public POINT ptMaxPosition;
+        public RECT rcNormalPosition;
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     public struct POINT
     {
@@ -162,6 +177,15 @@ internal static class Native
 
     [DllImport("user32.dll")]
     public static extern bool IsWindow(nint hwnd);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool GetWindowPlacement(nint hwnd, ref WINDOWPLACEMENT placement);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool SetWindowPlacement(nint hwnd, ref WINDOWPLACEMENT placement);
+
+    [DllImport("user32.dll")]
+    public static extern nint MonitorFromRect(ref RECT rect, uint flags);
 
     [DllImport("user32.dll")]
     public static extern nint GetAncestor(nint hwnd, uint flags);

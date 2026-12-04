@@ -17,6 +17,12 @@ internal static class Monitors
 
     public static MonitorInfo ForWindow(nint hwnd) => Describe(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST));
 
+    public static MonitorInfo ForRect(Rect r)
+    {
+        var rect = new RECT { Left = r.X, Top = r.Y, Right = r.Right, Bottom = r.Bottom };
+        return Describe(MonitorFromRect(ref rect, MONITOR_DEFAULTTONEAREST));
+    }
+
     public static MonitorInfo UnderCursor()
     {
         GetCursorPos(out var p);

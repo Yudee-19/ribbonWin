@@ -22,7 +22,7 @@ internal sealed class TilingController : IDisposable
     private readonly string _statePath;
     private readonly Dictionary<nint, (Rect Original, bool WasMaximized)> _originals = [];
     private readonly Dictionary<nint, (string Process, string Class)> _names = [];
-    private readonly Dictionary<nint, (long Tick, int Width)> _lastApplied = [];
+    private readonly SnapDetector _snap = new(SnapQuietMs, SnapThresholdPx);
     private readonly DragTracker _drags = new();
     private readonly HashSet<StripKey> _pendingLayout = [];
     private readonly WinFormsTimer _layoutTimer = new() { Interval = LayoutDelayMs };
@@ -58,6 +58,10 @@ internal sealed class TilingController : IDisposable
         _hooks.WinEvent += OnWinEvent;
     }
 
+    /// <summary>
+    /// Restores every window and stops tiling: events are ignored and no timer runs until <see cref="Resume"/>.
+    /// Also the exit path (quit, logoff, UI-thread crash), so nothing re-tiles or re-writes the state file afterwards.
+    /// </summary>
     public void Pause()
     {
         if (Paused) return;
@@ -95,9 +99,10 @@ internal sealed class TilingController : IDisposable
         {
             try
             {
-                // A minimized window keeps its own restore rect; moving it would only move its icon.
-                if (!_query.Exists(hwnd) || _query.IsMinimized(hwnd)) continue;
-                _mover.Restore(hwnd, original, wasMaximized);
+                if (!_query.Exists(hwnd)) continue;
+                // Moving a minimized window would only move its icon; set its restore position instead.
+                if (_query.IsMinimized(hwnd)) _mover.RestoreMinimized(hwnd, original, wasMaximized);
+                else _mover.Restore(hwnd, original, wasMaximized);
             }
             catch (Exception ex)
             {
@@ -107,7 +112,7 @@ internal sealed class TilingController : IDisposable
 
         _originals.Clear();
         _names.Clear();
-        _lastApplied.Clear();
+        _snap.Clear();
         _pendingLayout.Clear();
         _workspace = new Workspace();
         _saved = [];
@@ -329,7 +334,7 @@ internal sealed class TilingController : IDisposable
             // The handle may be reused by a new window, so forget everything about it.
             _originals.Remove(hwnd);
             _names.Remove(hwnd);
-            _lastApplied.Remove(hwnd);
+            _snap.Forget(hwnd);
             _drags.OnMoveSizeEnd(hwnd);
         }
 
@@ -340,10 +345,30 @@ internal sealed class TilingController : IDisposable
         bool wasFocused = found.Strip.Focused?.Hwnd == hwnd;
         _workspace.Remove(hwnd);
         RequestLayout(found.Key);
-        // Hand focus to the neighbor the strip picked, rather than whatever window Windows activates.
-        if (wasFocused && found.Key.Desktop == _currentDesktop && found.Strip.Focused is { } next)
+        if (wasFocused && found.Key.Desktop == _currentDesktop && found.Strip.Focused is { } next
+            && ShouldHandFocusTo(next.Hwnd, hwnd, found.Key))
             _mover.Activate(next.Hwnd);
     }
+
+    /// <summary>
+    /// Hand focus to the strip's neighbor only when the user's focus was on the removed window (or on nothing,
+    /// the shell, or a window Windows picked from the same strip, which would make the strip jump). Never steal it
+    /// from an app elsewhere, and never during a mass minimize (the neighbor is already minimized).
+    /// </summary>
+    private bool ShouldHandFocusTo(nint next, nint removed, StripKey key)
+    {
+        if (_query.IsMinimized(next)) return false;
+        var foreground = _query.Foreground();
+        if (foreground == 0 || foreground == removed) return true;
+        if (_workspace.Find(foreground) is { } owner) return owner.Key == key;
+        // Unmanaged foreground: Windows fell back to the shell / desktop on this monitor, or the user is elsewhere.
+        return !_query.IsMinimized(foreground)
+            && Monitors.ForWindow(foreground).DevicePath == key.Monitor
+            && IsShellWindow(foreground);
+    }
+
+    private bool IsShellWindow(nint hwnd) =>
+        _query.ClassName(hwnd) is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd";
 
     private void OnForeground(nint hwnd)
     {
@@ -405,16 +430,13 @@ internal sealed class TilingController : IDisposable
             return;
         }
 
-        // Keyboard Snap / Snap Layouts: a resize we didn't cause, outside a user drag. Everything else
-        // (our own moves, windows that refuse a size) is ignored so it can't loop.
-        if (maximized || _drags.IsActive(hwnd) || !_lastApplied.TryGetValue(hwnd, out var last)) return;
-        long now = Environment.TickCount64;
-        if (now - last.Tick <= SnapQuietMs) return;
+        // Keyboard Snap / Snap Layouts: a resize we didn't cause, outside a user drag. SnapDetector ignores our
+        // own moves (including events delivered re-entrantly during Apply) and windows that refuse a size.
+        if (maximized || _drags.IsActive(hwnd)) return;
         var visible = _query.VisibleBounds(hwnd);
-        if (Math.Abs(visible.Width - last.Width) <= SnapThresholdPx) return;
+        if (!_snap.IsUserResize(hwnd, visible.Width, Environment.TickCount64)) return;
         if (Monitors.All().FirstOrDefault(m => m.DevicePath == found.Key.Monitor) is not { } monitor) return;
 
-        _lastApplied[hwnd] = (now, visible.Width); // once: a repeat event at this width is ignored
         found.Column.Width = WidthSteps.Nearest(visible.Width, monitor.WorkArea.Width, _settings.Gap, _settings.WidthSteps);
         RequestLayout(found.Key);
     }
@@ -452,14 +474,16 @@ internal sealed class TilingController : IDisposable
             if (key.Desktop != _currentDesktop || !_workspace.Strips.TryGetValue(key, out var strip)) continue;
             if (monitors.FirstOrDefault(m => m.DevicePath == key.Monitor) is not { } monitor) continue;
 
-            var maximized = strip.Columns.Where(c => c.IsMaximized).Select(c => c.Hwnd).ToHashSet();
+            // Maximized windows are left alone, and so is a window the user is dragging (MOVESIZEEND re-lays out).
+            var skip = strip.Columns.Where(c => c.IsMaximized || _drags.IsActive(c.Hwnd)).Select(c => c.Hwnd).ToHashSet();
             var placements = Layout.Compute(strip, monitor.WorkArea, _layout)
-                .Where(p => !maximized.Contains(p.Hwnd))
+                .Where(p => !skip.Contains(p.Hwnd))
                 .ToList();
-            _mover.Apply(placements);
 
-            long now = Environment.TickCount64;
-            foreach (var p in placements) _lastApplied[p.Hwnd] = (now, p.Rect.Width);
+            // Recorded before moving: LOCATIONCHANGE can be delivered while SetWindowPos is still running.
+            _snap.BeginApply(placements.Select(p => (p.Hwnd, p.Rect.Width)), Environment.TickCount64);
+            try { _mover.Apply(placements); }
+            finally { _snap.EndApply(Environment.TickCount64); }
         }
 
         // Every workspace change ends in a layout request, so this is where the state file is refreshed.

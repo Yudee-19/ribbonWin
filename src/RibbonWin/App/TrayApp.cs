@@ -57,6 +57,9 @@ internal sealed class TrayApp : ApplicationContext
 
     public void RestoreAll() => _controller.RestoreAll();
 
+    /// <summary>Restores every window and stops tiling (events ignored, timers stopped); the menu then offers Resume.</summary>
+    public void Pause() => _controller.Pause();
+
     public void Notify(string title, string text)
     {
         Log.Info($"Notify: {title}: {text}");
@@ -138,7 +141,7 @@ internal sealed class TrayApp : ApplicationContext
 
     private void Quit()
     {
-        _controller.RestoreAll();
+        _controller.Pause();
         ExitThread();
     }
 

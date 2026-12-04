@@ -38,7 +38,7 @@ internal static class Program
         Application.ThreadException += (_, e) =>
         {
             Log.Error("Unhandled exception on the UI thread; restoring windows and exiting.", e.Exception);
-            app?.RestoreAll();
+            app?.Pause();
             Application.Exit();
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
@@ -46,7 +46,8 @@ internal static class Program
             Log.Error("Unhandled exception; restoring windows.", e.ExceptionObject as Exception);
             app?.RestoreAll();
         };
-        SystemEvents.SessionEnding += (_, _) => app?.RestoreAll();
+        // Pause, not just restore: closing apps must not be re-tiled, and a cancelled logoff leaves a paused app.
+        SystemEvents.SessionEnding += (_, _) => app?.Pause();
         Application.ApplicationExit += (_, _) => app?.RestoreAll();
 
         Log.Info("Starting.");

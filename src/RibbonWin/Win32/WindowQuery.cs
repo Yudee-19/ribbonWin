@@ -37,7 +37,7 @@ internal sealed class WindowQuery(VirtualDesktops desktops)
             Resizable: (style & WS_THICKFRAME) != 0,
             Fullscreen: !hasCaption && IsFullscreenSized(hwnd),
             ProcessName: processName,
-            ClassName: ClassName(hwnd),
+            ClassName: ReadClassName(hwnd),
             Elevated: elevated,
             DesktopId: desktops.DesktopOf(hwnd),
             CurrentDesktopId: currentDesktop);
@@ -78,7 +78,9 @@ internal sealed class WindowQuery(VirtualDesktops desktops)
     private static CloakKind Cloak(nint hwnd) =>
         DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 ? (CloakKind)cloaked : CloakKind.None;
 
-    private static string ClassName(nint hwnd)
+    public string ClassName(nint hwnd) => ReadClassName(hwnd);
+
+    private static string ReadClassName(nint hwnd)
     {
         var sb = new StringBuilder(256);
         return GetClassName(hwnd, sb, sb.Capacity) > 0 ? sb.ToString() : "";

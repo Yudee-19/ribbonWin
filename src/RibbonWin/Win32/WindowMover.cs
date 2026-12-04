@@ -35,6 +35,29 @@ internal sealed class WindowMover
         if (maximize) ShowWindow(hwnd, SW_MAXIMIZE);
     }
 
+    /// <summary>
+    /// Restores a minimized window's normal (and maximized) state without un-minimizing it, so it reappears at
+    /// <paramref name="original"/> when the user restores it. rcNormalPosition is an OUTER rect in workspace
+    /// coordinates. Approximation: the invisible-border margins are measured on the minimized window
+    /// (DWM still reports its frame there); if that fails the visible rect is used as is (off by the ~7 px border).
+    /// </summary>
+    public void RestoreMinimized(nint hwnd, Rect original, bool maximize)
+    {
+        var placement = new WINDOWPLACEMENT { length = Marshal.SizeOf<WINDOWPLACEMENT>() };
+        if (!GetWindowPlacement(hwnd, ref placement))
+        {
+            Log.Info($"GetWindowPlacement(0x{hwnd:X}) failed (error {Marshal.GetLastWin32Error()}).");
+            return;
+        }
+        var monitor = Monitors.ForRect(original);
+        var r = Geometry.ScreenToWorkspace(ToOuter(hwnd, original), monitor.Bounds, monitor.WorkArea);
+        placement.rcNormalPosition = new RECT { Left = r.X, Top = r.Y, Right = r.Right, Bottom = r.Bottom };
+        placement.showCmd = SW_SHOWMINNOACTIVE;
+        placement.flags = maximize ? placement.flags | WPF_RESTORETOMAXIMIZED : placement.flags & ~WPF_RESTORETOMAXIMIZED;
+        if (!SetWindowPlacement(hwnd, ref placement))
+            Log.Info($"SetWindowPlacement(0x{hwnd:X}) failed (error {Marshal.GetLastWin32Error()}).");
+    }
+
     public void Unmaximize(nint hwnd)
     {
         if (IsZoomed(hwnd)) ShowWindow(hwnd, SW_RESTORE);

@@ -137,8 +137,8 @@ internal sealed partial class TilingController : IDisposable
 
     /// <summary>
     /// Stops managing one window and puts it back where it was before RibbonWin: in a strip, through
-    /// <see cref="Unmanage"/>; minimized, its restore position; hidden (an app in the tray), only its placement, so it is
-    /// never shown or activated here.
+    /// <see cref="Unmanage"/>; hidden (an app in the tray, minimized or not), only its placement, so it is never shown or
+    /// activated here; minimized and visible, its restore position.
     /// </summary>
     private void Release(nint hwnd, string why)
     {
@@ -154,8 +154,10 @@ internal sealed partial class TilingController : IDisposable
                 if (_query.Exists(hwnd))
                 {
                     var target = RestoreTarget(o.Original, Monitors.All());
-                    if (_query.IsMinimized(hwnd)) _mover.RestoreMinimized(hwnd, target, o.WasMaximized);
-                    else if (!_query.IsVisible(hwnd)) _mover.RestoreHidden(hwnd, target, o.WasMaximized);
+                    // Hidden first: a minimize-to-tray window is minimized AND hidden, and SW_SHOWMINNOACTIVE would show
+                    // it again (its taskbar button comes back); SW_HIDE keeps it hidden and minimized.
+                    if (!_query.IsVisible(hwnd)) _mover.RestoreHidden(hwnd, target, o.WasMaximized);
+                    else if (_query.IsMinimized(hwnd)) _mover.RestoreMinimized(hwnd, target, o.WasMaximized);
                     else _mover.Restore(hwnd, target, o.WasMaximized, IsOnCurrentDesktopOrFalse(hwnd));
                 }
             }
@@ -492,7 +494,8 @@ internal sealed partial class TilingController : IDisposable
         {
             var foreground = _query.Foreground();
             Release(hwnd, "its app is turned off in Settings");
-            GiveForegroundBack(foreground);
+            try { GiveForegroundBack(foreground); }
+            catch (Exception ex) { Log.Error("Re-activating the foreground window failed.", ex); }
             return;
         }
         switch (evt)

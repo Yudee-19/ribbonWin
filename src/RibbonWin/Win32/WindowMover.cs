@@ -83,8 +83,10 @@ internal sealed class WindowMover
     }
 
     /// <summary>
-    /// A hidden window (an app in the tray, say): only its placement is set (the normal rect, and restore-to-maximized
-    /// if it was maximized), with SW_HIDE, so it is never shown or activated here; the app shows it where the user had it.
+    /// A hidden window (an app in the tray, say, minimized or not): only its placement is set, with SW_HIDE, so it is
+    /// never shown or activated here and a minimized one stays minimized; the app shows it at the normal rect.
+    /// Restore-to-maximized is set when it was maximized, but Windows only honours that for a minimized window: a hidden,
+    /// non-minimized one that was maximized comes back un-maximized at its original rect (known limit).
     /// </summary>
     public void RestoreHidden(nint hwnd, Rect original, bool maximize)
     {

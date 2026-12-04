@@ -1,11 +1,24 @@
 using RibbonWin.Core;
 using RibbonWin.Win32;
+using WinFormsTimer = System.Windows.Forms.Timer;
 
 namespace RibbonWin.App;
 
-/// <summary>Virtual-desktop switches, monitor changes (dock / undock, resolution, work area, resume) and restore targets.</summary>
+/// <summary>Virtual-desktop switches and moves, pinned windows, monitor changes (dock / undock, resolution, work area, resume) and restore targets.</summary>
 internal sealed partial class TilingController
 {
+    /// <summary>A pinned verdict is re-checked this much later before acting, so a desktop switch in flight
+    /// (registry not yet updated while Windows already reports the new desktop) can't unmanage windows.</summary>
+    private const int PinConfirmMs = 500;
+
+    private readonly HashSet<nint> _pinCheck = [];
+    /// <summary>Confirmed pinned windows, never re-adopted while pinned: on the desktop its id names, a pinned window
+    /// can look normal, so without this it would be adopted there and dropped again on every switch.</summary>
+    private readonly HashSet<nint> _pinned = [];
+    private readonly WinFormsTimer _pinTimer = new() { Interval = PinConfirmMs };
+
+    private enum Follow { Stays, Moved, PinnedPending }
+
     /// <summary>
     /// From <see cref="VirtualDesktops.CurrentChanged"/>, or a foreground change onto a desktop other than the cached
     /// one. Only the new desktop's strips are laid out; the other desktops' strips keep their order, widths and scroll.
@@ -16,6 +29,8 @@ internal sealed partial class TilingController
         var current = _desktops.Current();
         if (current == Guid.Empty) return; // unknown (registry unreadable and no desktop for the foreground): keep the cache
         _currentDesktop = current;
+        // A pinned window is on every desktop; one that isn't on this one was unpinned (or closed).
+        _pinned.RemoveWhere(hwnd => !_desktops.IsOnCurrentDesktop(hwnd));
         FollowDesktopMoves();
         AdoptUnknownOnCurrentDesktop();
         RelayoutAll();
@@ -49,25 +64,73 @@ internal sealed partial class TilingController
     /// </summary>
     private void FollowDesktopMoves()
     {
-        var moves = new List<(nint Hwnd, StripKey From, StripKey To)>();
-        foreach (var (key, strip) in _workspace.Strips)
-        {
-            foreach (var column in strip.Columns)
-            {
-                var desktop = _desktops.DesktopOf(column.Hwnd);
-                if (desktop != Guid.Empty && desktop != key.Desktop)
-                    moves.Add((column.Hwnd, key, key with { Desktop = desktop }));
-            }
-        }
-
-        foreach (var (hwnd, from, to) in moves)
-        {
-            _workspace.MoveToStrip(hwnd, to);
-            RequestLayout(from);
-            RequestLayout(to);
-        }
-        if (moves.Count > 0) Log.Info($"{moves.Count} windows followed a move to another desktop.");
+        var known = _workspace.Strips.Values.SelectMany(s => s.Columns).Select(c => c.Hwnd).ToList();
+        int moved = known.Count(hwnd => FollowToItsDesktop(hwnd, _currentDesktop) == Follow.Moved);
+        if (moved > 0) Log.Info($"{moved} windows followed a move to another desktop.");
     }
+
+    /// <summary>
+    /// Keeps a known window in the strip of the desktop it is really on: if Windows reports another desktop, it
+    /// moves to the end of that desktop's strip on the same monitor. A window that looks pinned ("show on all
+    /// desktops") is queued for <see cref="ConfirmPinned"/> instead of being moved.
+    /// </summary>
+    /// <param name="current">The current desktop, as fresh as the caller can get it.</param>
+    private Follow FollowToItsDesktop(nint hwnd, Guid current)
+    {
+        if (_workspace.Find(hwnd) is not { } found) return Follow.Stays;
+        var desktop = _desktops.DesktopOf(hwnd);
+        if (current != Guid.Empty && Eligibility.IsPinned(desktop, current, _desktops.IsOnCurrentDesktop(hwnd)))
+        {
+            _pinCheck.Add(hwnd);
+            if (!_pinTimer.Enabled) _pinTimer.Start();
+            return Follow.PinnedPending;
+        }
+        if (desktop == Guid.Empty || desktop == found.Key.Desktop) return Follow.Stays;
+
+        var target = found.Key with { Desktop = desktop };
+        _workspace.MoveToStrip(hwnd, target);
+        RequestLayout(found.Key);
+        RequestLayout(target);
+        return Follow.Moved;
+    }
+
+    /// <summary>Windows still pinned after <see cref="PinConfirmMs"/> are restored and no longer managed.</summary>
+    private void ConfirmPinned()
+    {
+        _pinTimer.Stop();
+        var candidates = _pinCheck.ToList();
+        _pinCheck.Clear();
+        if (Paused) return;
+        var current = _desktops.Current();
+        if (current == Guid.Empty) return;
+
+        foreach (var hwnd in candidates)
+        {
+            if (_workspace.Find(hwnd) is not { } found
+                || !Eligibility.IsPinned(_desktops.DesktopOf(hwnd), current, _desktops.IsOnCurrentDesktop(hwnd))) continue;
+            Unmanage(hwnd, found.Key);
+        }
+    }
+
+    /// <summary>Removes a window from its strip, puts it back at its original rect, and forgets it.</summary>
+    private void Unmanage(nint hwnd, StripKey key)
+    {
+        _workspace.Remove(hwnd);
+        _pinned.Add(hwnd);
+        if (_originals.Remove(hwnd, out var o) && _query.Exists(hwnd))
+        {
+            var target = RestoreTarget(o.Original, Monitors.All());
+            if (_query.IsMinimized(hwnd)) _mover.RestoreMinimized(hwnd, target, o.WasMaximized);
+            else _mover.Restore(hwnd, target, o.WasMaximized);
+        }
+        _names.Remove(hwnd);
+        _snap.Forget(hwnd);
+        RequestLayout(key);
+        Log.Info($"0x{hwnd:X} is pinned to all desktops; no longer managed.");
+    }
+
+    /// <summary>The registry's current desktop, falling back to the cache when it can't be read.</summary>
+    private Guid CurrentDesktopNow() => _desktops.Current() is var now && now != Guid.Empty ? now : _currentDesktop;
 
     /// <summary>Appends manageable windows on the current desktop that we haven't seen yet, left to right.</summary>
     private void AdoptUnknownOnCurrentDesktop()
@@ -76,7 +139,7 @@ internal sealed partial class TilingController
         var found = new List<(nint Hwnd, WindowFacts Facts, Rect Bounds)>();
         foreach (var hwnd in _query.TopLevelWindows())
         {
-            if (_workspace.Find(hwnd) is not null) continue;
+            if (_workspace.Find(hwnd) is not null || _pinned.Contains(hwnd)) continue;
             var facts = _query.Facts(hwnd, _currentDesktop);
             if (facts.DesktopId != _currentDesktop || !Eligibility.IsManageable(facts, _ignore, _query.SelfElevated)) continue;
             found.Add((hwnd, facts, _query.VisibleBounds(hwnd)));

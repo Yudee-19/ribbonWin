@@ -47,6 +47,7 @@ internal sealed partial class TilingController : IDisposable
         UseSettings(settings);
         _layoutTimer.Tick += (_, _) => RunPendingLayouts();
         _saveTimer.Tick += (_, _) => { _saveTimer.Stop(); SaveState(); };
+        _pinTimer.Tick += (_, _) => ConfirmPinned();
         _desktops.CurrentChanged += OnDesktopChanged;
     }
 
@@ -126,6 +127,8 @@ internal sealed partial class TilingController : IDisposable
         _names.Clear();
         _snap.Clear();
         _drags.Clear(); // a drag interrupted by Pause never gets its MOVESIZEEND handled
+        _pinCheck.Clear();
+        _pinned.Clear();
         _pendingLayout.Clear();
         _workspace = new Workspace();
         _saved = [];
@@ -133,6 +136,7 @@ internal sealed partial class TilingController : IDisposable
         {
             _layoutTimer.Stop();
             _saveTimer.Stop();
+            _pinTimer.Stop();
             if (File.Exists(_statePath)) StateStore.Delete(_statePath);
         }
         catch (Exception ex)
@@ -190,6 +194,7 @@ internal sealed partial class TilingController : IDisposable
         _display = null;
         _layoutTimer.Dispose();
         _saveTimer.Dispose();
+        _pinTimer.Dispose();
     }
 
     private void UseSettings(Settings s)
@@ -246,13 +251,16 @@ internal sealed partial class TilingController : IDisposable
             if (!strip.Focus(foreground) && strip.Columns.Count > 0) strip.Focus(strip.Columns[0].Hwnd);
 
         Log.Info($"Adopted {matched.Count + fresh.Count} windows ({matched.Count} from the state file).");
+        // Seeded homes whose monitor is already back (re-docked before the restart) go home now.
+        if (matched.Any(m => m.State.HomeMonitor is not null)) OnDisplayChanged();
         RelayoutAll();
     }
 
     private void Adopt(nint hwnd, bool afterFocused)
     {
-        if (_workspace.Find(hwnd) is not null || !_query.IsTopLevel(hwnd)) return;
-        var facts = _query.Facts(hwnd, _currentDesktop);
+        if (_workspace.Find(hwnd) is not null || _pinned.Contains(hwnd) || !_query.IsTopLevel(hwnd)) return;
+        // Fresh, not the cache: mid-switch the cache is stale and the pinned rule would reject the window.
+        var facts = _query.Facts(hwnd, CurrentDesktopNow());
         if (!Eligibility.IsManageable(facts, _ignore, _query.SelfElevated)) return;
         var match = StateStore.Match(_saved, hwnd, facts.ProcessName, facts.ClassName);
         AddWindow(hwnd, facts, afterFocused, match, null, Monitors.All());
@@ -276,6 +284,8 @@ internal sealed partial class TilingController : IDisposable
 
         var key = new StripKey(facts.DesktopId, monitor);
         _workspace.Add(hwnd, key, match?.Width ?? _settings.DefaultWidth, afterFocused);
+        // After a crash while undocked: keep the home monitor, so the window goes back when that monitor returns.
+        if (match?.HomeMonitor is { } home) _workspace.SeedHome(hwnd, home, match.Order);
         RequestLayout(key);
     }
 
@@ -301,9 +311,13 @@ internal sealed partial class TilingController : IDisposable
         switch (evt)
         {
             case EventHooks.ObjectShow:
-            case EventHooks.ObjectUncloaked:
             case EventHooks.MinimizeEnd:
                 Adopt(hwnd, afterFocused: true);
+                break;
+            case EventHooks.ObjectUncloaked:
+                // A known window uncloaking may have been moved onto this desktop (Task View).
+                if (_workspace.Find(hwnd) is not null) FollowToItsDesktop(hwnd, CurrentDesktopNow());
+                else Adopt(hwnd, afterFocused: true);
                 break;
             case EventHooks.ObjectDestroy:
                 OnGone(hwnd, destroyed: true);
@@ -313,7 +327,9 @@ internal sealed partial class TilingController : IDisposable
                 OnGone(hwnd, destroyed: false);
                 break;
             case EventHooks.ObjectCloaked:
+                // Moved to another desktop (Task View) while we stay here: it leaves this strip now.
                 if (_workspace.Find(hwnd) is not null
+                    && FollowToItsDesktop(hwnd, CurrentDesktopNow()) == Follow.Stays
                     && _desktops.DesktopOf(hwnd) == _currentDesktop
                     && (_query.CloakOf(hwnd) & CloakKind.Shell) == 0)
                     OnGone(hwnd, destroyed: false);
@@ -345,6 +361,7 @@ internal sealed partial class TilingController : IDisposable
             _names.Remove(hwnd);
             _snap.Forget(hwnd);
             _drags.OnMoveSizeEnd(hwnd);
+            _pinned.Remove(hwnd);
         }
 
         if (_workspace.Find(hwnd) is not { } found) return;
@@ -387,14 +404,7 @@ internal sealed partial class TilingController : IDisposable
             return;
         }
 
-        var desktop = _desktops.DesktopOf(hwnd);
-        if (desktop != Guid.Empty && desktop != found.Key.Desktop)
-        {
-            var target = found.Key with { Desktop = desktop };
-            _workspace.MoveToStrip(hwnd, target);
-            RequestLayout(found.Key);
-            found = _workspace.Find(hwnd)!;
-        }
+        if (FollowToItsDesktop(hwnd, _currentDesktop) == Follow.Moved) found = _workspace.Find(hwnd)!;
         found.Strip.Focus(hwnd);
         RequestLayout(found.Key);
     }

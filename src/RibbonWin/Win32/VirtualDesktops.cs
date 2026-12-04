@@ -56,6 +56,20 @@ internal sealed class VirtualDesktops : IDisposable
         }
     }
 
+    /// <summary>IVirtualDesktopManager.IsWindowOnCurrentVirtualDesktop; false if unknown. True for pinned windows too.</summary>
+    public bool IsOnCurrentDesktop(nint hwnd)
+    {
+        if (_manager is null || hwnd == 0) return false;
+        try
+        {
+            return _manager.IsWindowOnCurrentVirtualDesktop(hwnd, out var on) == 0 && on;
+        }
+        catch (COMException)
+        {
+            return false;
+        }
+    }
+
     public void Dispose()
     {
         if (_disposed) return;

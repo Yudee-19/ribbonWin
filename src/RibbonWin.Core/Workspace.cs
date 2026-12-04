@@ -53,6 +53,16 @@ public sealed class Workspace
         GetOrCreate(target).Append(found.Column, focus: true);
     }
 
+    /// <summary>
+    /// Restores a remembered home (from the crash state file): when <paramref name="monitor"/> returns, the window
+    /// goes back to it, ordered by <paramref name="index"/>. Ignored for unknown windows or their current monitor.
+    /// </summary>
+    public void SeedHome(nint hwnd, string monitor, int index)
+    {
+        if (Find(hwnd) is not { } found || found.Key.Monitor == monitor) return;
+        _homes[hwnd] = (found.Key.Desktop, monitor, index);
+    }
+
     public string? HomeMonitorOf(nint hwnd) =>
         _homes.TryGetValue(hwnd, out var home) ? home.Monitor : null;
 

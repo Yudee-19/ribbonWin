@@ -144,4 +144,32 @@ public class WorkspaceTests
         Assert.Throws<ArgumentException>(() => ws.OnMonitorsChanged(OnlyLaptop, "EXT"));
         Assert.Equal(new nint[] { 2, 3 }, Hwnds(ws.Strips[Ext]));
     }
+
+    [Fact]
+    public void SeededHome_IsHonoredWhenMonitorReturns()
+    {
+        // After a crash while undocked: every window is on the laptop, two of them remember EXT as home.
+        var ws = new Workspace();
+        ws.Add(1, Laptop, 100, afterFocused: false);
+        ws.Add(2, Laptop, 200, afterFocused: false);
+        ws.Add(3, Laptop, 300, afterFocused: false);
+        ws.SeedHome(3, "EXT", 2);
+        ws.SeedHome(2, "EXT", 1);
+        Assert.Equal("EXT", ws.HomeMonitorOf(2));
+
+        ws.OnMonitorsChanged(Both, "LAPTOP");
+        Assert.Equal(new nint[] { 1 }, Hwnds(ws.Strips[Laptop]));
+        Assert.Equal(new nint[] { 2, 3 }, Hwnds(ws.Strips[Ext]));
+        Assert.Equal(200, ws.Strips[Ext].Columns[0].Width);
+        Assert.Null(ws.HomeMonitorOf(2));
+    }
+
+    [Fact]
+    public void SeedHome_UnknownWindow_IsIgnored()
+    {
+        var ws = Docked();
+        ws.SeedHome(99, "EXT", 0);
+        Assert.Null(ws.HomeMonitorOf(99));
+        Assert.Empty(ws.OnMonitorsChanged(Both, "LAPTOP"));
+    }
 }

@@ -13,7 +13,7 @@ public class EligibilityTests
         Hwnd: 1, Visible: true, Minimized: false, Cloak: CloakKind.None,
         HasCaption: true, IsToolWindow: false, HasOwner: false, IsPopup: false,
         Resizable: true, Fullscreen: false, ProcessName: "notepad", ClassName: "Notepad",
-        Elevated: false, DesktopId: Desk, CurrentDesktopId: Desk);
+        Elevated: false, DesktopId: Desk, CurrentDesktopId: Desk, OnCurrentDesktop: true);
 
     private static bool Check(WindowFacts f, bool selfElevated = false) =>
         Eligibility.IsManageable(f, Ignore, selfElevated);
@@ -37,11 +37,23 @@ public class EligibilityTests
     [Fact] public void PinnedEmptyDesktop_No() => Assert.False(Check(Normal() with { DesktopId = Guid.Empty }));
 
     [Fact] public void ShellCloakedOnOtherDesktop_Yes() =>
-        Assert.True(Check(Normal() with { Cloak = CloakKind.Shell, DesktopId = Other }));
+        Assert.True(Check(Normal() with { Cloak = CloakKind.Shell, DesktopId = Other, OnCurrentDesktop = false }));
     [Fact] public void ShellCloakedOnCurrentDesktop_No() =>
         Assert.False(Check(Normal() with { Cloak = CloakKind.Shell }));
     [Fact] public void AppCloaked_No() =>
         Assert.False(Check(Normal() with { Cloak = CloakKind.App, DesktopId = Other }));
     [Fact] public void ShellAndInheritedCloak_No() =>
         Assert.False(Check(Normal() with { Cloak = CloakKind.Shell | CloakKind.Inherited, DesktopId = Other }));
+
+    // Pinned ("show on all desktops"): Windows says it is on the current desktop, but its desktop id is another one.
+    [Fact] public void PinnedOnCurrentDesktopWithOtherId_No() =>
+        Assert.False(Check(Normal() with { DesktopId = Other }));
+
+    [Theory]
+    [InlineData("22222222-2222-2222-2222-222222222222", true, true)]  // other id, on current: pinned
+    [InlineData("00000000-0000-0000-0000-000000000000", true, true)]  // no id, on current: pinned
+    [InlineData("11111111-1111-1111-1111-111111111111", true, false)] // its own desktop is current: normal
+    [InlineData("22222222-2222-2222-2222-222222222222", false, false)] // on another desktop: normal
+    public void IsPinned(string desktopId, bool onCurrentDesktop, bool expected) =>
+        Assert.Equal(expected, Eligibility.IsPinned(Guid.Parse(desktopId), Desk, onCurrentDesktop));
 }

@@ -40,7 +40,8 @@ internal sealed class WindowQuery(VirtualDesktops desktops)
             ClassName: ReadClassName(hwnd),
             Elevated: elevated,
             DesktopId: desktops.DesktopOf(hwnd),
-            CurrentDesktopId: currentDesktop);
+            CurrentDesktopId: currentDesktop,
+            OnCurrentDesktop: desktops.IsOnCurrentDesktop(hwnd));
     }
 
     /// <summary>The bounds without the invisible resize borders; falls back to GetWindowRect.</summary>

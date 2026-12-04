@@ -267,4 +267,40 @@ public class LayoutTests
         var result = Layout.NeedingMove(placements, h => current[h], h => h == 3);
         Assert.Equal([placements[1]], result);
     }
+
+    [Fact]
+    public void ComputeAt_MatchesCompute_AtSameOffset()
+    {
+        var strip = Make((1, .5, false), (2, .5, false), (3, .5, true));
+        var expected = Layout.Compute(strip, Work, S);
+        var actual = Layout.ComputeAt(strip, Work, S, null, strip.ScrollOffset);
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public void ComputeAt_ClampsOffset()
+    {
+        var strip = Make((1, .5, true), (2, .5, false), (3, .5, false));
+        var max = Layout.ComputeAt(strip, Work, S, null, 956);
+        Assert.Equal(max, Layout.ComputeAt(strip, Work, S, null, 5000));
+        Assert.Equal(Layout.ComputeAt(strip, Work, S, null, 0), Layout.ComputeAt(strip, Work, S, null, -50));
+    }
+
+    [Fact]
+    public void ComputeAt_DoesNotChangeScrollOffset()
+    {
+        var strip = Make((1, .5, true), (2, .5, false), (3, .5, false));
+        strip.ScrollOffset = 123;
+        Layout.ComputeAt(strip, Work, S, null, 500);
+        Assert.Equal(123, strip.ScrollOffset);
+    }
+
+    [Fact]
+    public void MaxScroll_ThreeHalves_Is956() =>
+        Assert.Equal(956, Layout.MaxScroll(Make((1, .5, true), (2, .5, false), (3, .5, false)), Work, S));
+
+    [Fact]
+    public void ColumnStarts_ThreeHalves_Are_0_956_956() =>
+        Assert.Equal(new[] { 0, 956, 956 },
+            Layout.ColumnStarts(Make((1, .5, true), (2, .5, false), (3, .5, false)), Work, S));
 }

@@ -7,6 +7,8 @@ public sealed record Settings
     public int Gap { get; init; } = 8;
     public int EdgeSliver { get; init; } = 12;
     public double DefaultWidth { get; init; } = 0.5;
+    public bool Gestures { get; init; } = true;
+    public double GestureSensitivity { get; init; } = 1.5;
     public double[] WidthSteps { get; init; } = [1.0 / 3, 1.0 / 2, 2.0 / 3, 1.0];
 
     public Dictionary<string, string> Hotkeys { get; init; } = new()
@@ -103,6 +105,7 @@ public static class SettingsStore
         for (var i = 1; i < s.WidthSteps.Length; i++)
             if (s.WidthSteps[i] < s.WidthSteps[i - 1]) return "Invalid 'widthSteps': values must be sorted ascending.";
         if (!(s.DefaultWidth > 0 && s.DefaultWidth <= 1)) return $"Invalid 'defaultWidth' ({s.DefaultWidth}): must be greater than 0 and at most 1.";
+        if (!(s.GestureSensitivity >= 0.25 && s.GestureSensitivity <= 5)) return $"Invalid 'gestureSensitivity' ({s.GestureSensitivity}): must be between 0.25 and 5.";
         return null;
     }
 }

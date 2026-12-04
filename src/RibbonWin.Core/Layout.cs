@@ -58,7 +58,48 @@ public static class Layout
         }
         scroll = Math.Clamp(scroll, 0, Math.Max(0, total - W));
         strip.ScrollOffset = scroll;
+        return Place(strip, workArea, s, edges, xs, ws, scroll);
+    }
 
+    /// <summary>
+    /// Same placement as <see cref="Compute"/> but at a given scroll offset (rounded, clamped to 0..MaxScroll), for
+    /// gesture-driven scrolling. Does not touch <c>strip.ScrollOffset</c>.
+    /// </summary>
+    public static IReadOnlyList<WindowPlacement> ComputeAt(Strip strip, Rect workArea, LayoutSettings s,
+        StripEdges? edges, double scrollOffset)
+    {
+        edges ??= StripEdges.Free;
+        if (strip.Columns.Count == 0) return Array.Empty<WindowPlacement>();
+        var (xs, ws, total) = Measure(strip, workArea.Width, s.Gap);
+        int max = Math.Max(0, total - workArea.Width);
+        int scroll = (int)Math.Clamp(Math.Round(scrollOffset, MidpointRounding.AwayFromZero), 0, max);
+        return Place(strip, workArea, s, edges, xs, ws, scroll);
+    }
+
+    /// <summary>The largest scroll offset: the strip's end meets the right edge (0 when everything fits).</summary>
+    public static int MaxScroll(Strip strip, Rect workArea, LayoutSettings s)
+    {
+        if (strip.Columns.Count == 0) return 0;
+        var (_, _, total) = Measure(strip, workArea.Width, s.Gap);
+        return Math.Max(0, total - workArea.Width);
+    }
+
+    /// <summary>Per column, the scroll offset that puts it at the left edge (its x minus the gap), clamped to MaxScroll.</summary>
+    public static IReadOnlyList<int> ColumnStarts(Strip strip, Rect workArea, LayoutSettings s)
+    {
+        if (strip.Columns.Count == 0) return Array.Empty<int>();
+        var (xs, _, total) = Measure(strip, workArea.Width, s.Gap);
+        int max = Math.Max(0, total - workArea.Width);
+        var starts = new int[xs.Length];
+        for (int i = 0; i < xs.Length; i++) starts[i] = Math.Clamp(xs[i] - s.Gap, 0, max);
+        return starts;
+    }
+
+    private static IReadOnlyList<WindowPlacement> Place(Strip strip, Rect workArea, LayoutSettings s,
+        StripEdges edges, int[] xs, int[] ws, int scroll)
+    {
+        var cols = strip.Columns;
+        int g = s.Gap;
         var result = new List<WindowPlacement>(cols.Count);
         int height = workArea.Height - 2 * g;
         for (int i = 0; i < cols.Count; i++)

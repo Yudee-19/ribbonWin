@@ -96,4 +96,31 @@ public sealed class SettingsTests : IDisposable
         Assert.Null(err);
         Assert.Equal(SettingsStore.Serialize(original), SettingsStore.Serialize(loaded));
     }
+
+    [Fact]
+    public void Defaults_GesturesOn_Sensitivity1_5()
+    {
+        Assert.True(Settings.Defaults.Gestures);
+        Assert.Equal(1.5, Settings.Defaults.GestureSensitivity);
+    }
+
+    [Theory]
+    [InlineData("""{"gestureSensitivity": 0.1}""")]
+    [InlineData("""{"gestureSensitivity": 6}""")]
+    public void Load_SensitivityOutOfRange_FallbackAndError(string json)
+    {
+        var fallback = Settings.Defaults with { Gap = 3 };
+        var (s, err) = SettingsStore.Load(WriteFile(json), fallback);
+        Assert.Same(fallback, s);
+        Assert.Contains("gestureSensitivity", err);
+    }
+
+    [Fact]
+    public void PartialFile_KeepsGestureDefaults()
+    {
+        var (s, err) = SettingsStore.Load(WriteFile("""{"gap": 4}"""), Settings.Defaults);
+        Assert.Null(err);
+        Assert.True(s.Gestures);
+        Assert.Equal(1.5, s.GestureSensitivity);
+    }
 }

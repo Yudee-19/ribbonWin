@@ -43,15 +43,19 @@ keeps running.
 | Three fingers left / right | Slide the strip under the mouse pointer with your fingers. On release it settles on the nearest column (a quick flick goes one column further), then focuses the column nearest the screen center |
 | Three fingers up | Task View (Win+Tab). Right after a three-finger down, up brings the windows back instead |
 | Three fingers down | Show the desktop (Win+D) |
-| Alt + two-finger sideways scroll, or Alt + mouse wheel | Slide the strip under the pointer; it settles 150 ms after the last scroll. Scrolling without Alt is never touched |
+| Alt + two-finger sideways scroll, or Alt + mouse wheel | Slide the strip under the pointer; it settles 150 ms after the last scroll. Scrolling without Alt is never touched, nor is Alt+scroll over a monitor whose strip can't slide |
 
 Gestures need a Precision Touchpad; without one only Alt+scroll works. A strip whose windows all fit does
 not slide. Pause (and `"gestures": false`) turns all of it off: no touchpad input is read and no mouse hook
 is installed.
 
-Windows' own three-finger swipes must be off, or both act at once: **Settings → Bluetooth & devices →
-Touchpad → Three-finger gestures → Swipes: Nothing**. While they are on, RibbonWin shows a reminder at
-startup.
+Windows' own three-finger swipes must be off for RibbonWin's to work: **Settings → Bluetooth & devices →
+Touchpad → Three-finger gestures → Swipes: Nothing**. While they are on, RibbonWin leaves three-finger
+swipes to Windows (no slides, no up/down; Alt+scroll still works) and shows a reminder, at startup or on
+the first swipe it skips.
+
+If you click a window (or one opens) while a slide is still moving or settling, the settle leaves focus
+on that window.
 
 ## Settings
 
@@ -95,7 +99,8 @@ whether RibbonWin would manage it, then exits without touching any window. From 
 that console. Useful when a window isn't being tiled.
 
 `--diag-gestures` lists the Precision Touchpads and whether Windows' own three-finger swipes are on, then
-for 15 s prints the touch contacts and every recognized gesture. It moves no windows and sends no keys.
+for 15 s prints the touch contacts, every recognized gesture, and the touchpad's frames per second while
+fingers are down. It moves no windows and sends no keys.
 
 ## Behavior notes
 
@@ -105,6 +110,10 @@ for 15 s prints the touch contacts and every recognized gesture. It moves no win
   their old monitor, order and widths when it comes back.
 - Maximizing a window is a temporary full screen: it keeps its slot in the strip and returns to its
   column when un-maximized.
+- Minimizing a window closes its gap; restoring it puts it back in its old slot with its old width (and
+  maximized, if it was). Minimizing everything (three fingers down, Win+D) and restoring keeps the
+  arrangement, whatever order the windows come back in. If its strip is gone by then (monitor unplugged,
+  window moved to another desktop), it joins like a new window.
 - Pausing, quitting (tray Quit, logoff or shutdown) restores every managed window to its original position and
   maximized state, and gives the foreground back to the window that had it. After a crash, an unhandled
   exception restores windows immediately; after a hard kill the next start uses `state.json` to re-tile
@@ -121,7 +130,8 @@ for 15 s prints the touch contacts and every recognized gesture. It moves no win
 
 ## Known limits
 
-- Elevated (admin) windows are not managed unless RibbonWin itself runs elevated.
+- Elevated (admin) windows are not managed unless RibbonWin itself runs elevated. While one is in front,
+  three-finger up and down do nothing (Windows blocks keys sent to it).
 - Windows pinned to all virtual desktops are not managed.
 - A window that was maximized before RibbonWin adopted it is re-maximized on Quit or Pause only if it is on
   the current virtual desktop (maximizing activates a window, which could switch desktops); on other

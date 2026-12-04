@@ -18,7 +18,10 @@ anything.
 - [ ] Drag a window by its title bar: it reorders to the nearest slot. Resize an edge: the width snaps to a step.
       Click and drag a column that isn't focused: it doesn't jump while you drag.
 - [ ] Close the focused window: the neighbour gets focus and the strip doesn't jump far.
-- [ ] Minimize a window: the gap closes. Restore it: it comes back next to the focused column.
+- [ ] Minimize a window in the middle of the strip: the gap closes. Focus another column, then restore it: it
+      returns to its old slot with its old width (not next to the focused column). A maximized column
+      minimized and restored comes back maximized in its slot.
+- [ ] Minimize two or three columns, restore them in a different order: each lands back in its own slot.
 - [ ] Click a sliver, or Alt+Tab to an off-screen window: the strip scrolls to it.
 - [ ] Ctrl+Alt+P or tray Pause: every window returns to its original spot. Resume re-tiles them.
 - [ ] A typo in `settings.json`, then tray Reload settings: a balloon names the error and the old hotkeys still
@@ -92,10 +95,21 @@ windows so the strip is wider than the screen.
       a three-finger slide does nothing.
 - [ ] Up and down: three fingers up opens Task View. Three fingers down shows the desktop, and up right after
       brings the windows back. Down, click a window, then up: Task View opens.
+- [ ] Down → up keeps the arrangement: with 4–5 columns of mixed widths (one scrolled off-screen), three
+      fingers down then up. Every window returns in the same order with the same widths, on the same
+      monitor, and the strip is not reshuffled around the focused column.
 - [ ] Alt+scroll: hold Alt and scroll sideways with two fingers (and with the mouse wheel): the strip slides and
       settles 150 ms after you stop. Releasing Alt does not open the app's menu bar.
 - [ ] Plain scroll untouched: two-finger scroll without Alt scrolls pages and documents as usual, in every
       direction.
+- [ ] Alt+scroll where nothing can slide: with only 2 half-width windows (everything fits), or over a monitor
+      with no strip, Alt+wheel reaches the app under the pointer (e.g. Alt+wheel in a browser or editor works
+      as without RibbonWin).
+- [ ] Mouse stays smooth: make RibbonWin's UI busy (e.g. many windows opening at once) while moving and
+      scrolling the mouse: the pointer and plain scrolling never lag.
+- [ ] Click during the settle: Alt+scroll, release, and within ~0.3 s click another window (or press
+      Ctrl+Alt+→ mid-slide). The strip settles but focus stays on the window you picked; it is not taken
+      back by the settle column.
 - [ ] A window opening mid-slide (e.g. a timed popup, or Win+E with your other hand): no crash, it joins the
       strip, and the settle lands on a column. Same for a window closing or minimizing mid-slide.
 - [ ] Lifting one finger mid-slide (3 → 2): the slide ends and settles; the strip is never left half-way.
@@ -105,6 +119,13 @@ windows so the strip is wider than the screen.
       settings.
 - [ ] Balloon: turn Windows' three-finger swipes back on (Swipes: Switch apps and show desktop) and restart
       RibbonWin: a balloon asks you to turn them off. Set them to Nothing and restart: no balloon.
+- [ ] Windows' swipes on mid-run: with RibbonWin running (swipes off at start), turn Windows' swipes on and
+      wait 2 s. Three fingers up / down / sideways: only Windows acts (Task View stays open, the desktop
+      stays shown, no double app switch, the strip doesn't slide) and the balloon appears once. Alt+scroll
+      still slides. Turn them off again: after 2 s RibbonWin's swipes work again.
+- [ ] Resting fingers: start a three-finger slide and hold the fingers still for 2+ s, then drift up or down
+      without lifting: the strip settles once and nothing else happens (no Task View, no desktop) until you
+      lift all fingers. `--diag-gestures` prints `frames/s` each second while fingers are down.
 - [ ] Docked: with two monitors, a slide on each monitor moves only the strip under the pointer. Hidden columns at
       the shared edge stay out of sight on both monitors during and after the slide.
 
@@ -114,3 +135,5 @@ windows so the strip is wider than the screen.
 - At 200 % scaling, a hidden full-width column can tie in distance between monitors and pick up the neighbour's
   scaling.
 - With `gap` below 8, hidden full-width columns at a shared edge fall back to the sliver.
+- When an elevated (admin) window is in front, three-finger up and down do nothing: Windows blocks keys
+  injected into it (unless RibbonWin itself runs as admin).

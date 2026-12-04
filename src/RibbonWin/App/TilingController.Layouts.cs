@@ -85,11 +85,34 @@ internal sealed partial class TilingController
         EndLayout(k, "back to the strip");
     }
 
-    private void EndLayout(StripKey key, string reason)
+    /// <param name="relayout">False only from inside the layout pass, which lays the strip out normally itself.</param>
+    private void EndLayout(StripKey key, string reason, bool relayout = true)
     {
         if (!_layouts.Remove(key, out var layout)) return;
         Log.Info($"Layout {layout.Shape} off ({reason}), {layout.CellWindows.Count(h => h != 0)} windows in cells.");
-        RequestLayout(key);
+        if (relayout) RequestLayout(key);
+    }
+
+    /// <summary>
+    /// The strip's layout, unless no cell window is left in the strip (all closed, minimized, snapped out or sent
+    /// away): then the layout ends here, as an empty screen with every other window parked helps nobody.
+    /// </summary>
+    private ActiveLayout? LayoutStillOn(StripKey key, Strip strip)
+    {
+        if (!_layouts.TryGetValue(key, out var layout)) return null;
+        if (layout.HasCellWindowIn(h => strip.IndexOf(h) >= 0)) return layout;
+        EndLayout(key, "no cell windows left", relayout: false);
+        return null;
+    }
+
+    /// <summary>
+    /// Every move of a known window into another strip (Ctrl+Alt+N, a drag or snap to another monitor, a desktop
+    /// move): like a new window, it arrives focused and must be visible, so the target strip's layout ends.
+    /// </summary>
+    private void MoveToStrip(nint hwnd, StripKey target)
+    {
+        _workspace.MoveToStrip(hwnd, target);
+        EndLayout(target, "a window moved in");
     }
 
     /// <summary>Desktop switch, display change: every layout ends.</summary>
@@ -109,7 +132,8 @@ internal sealed partial class TilingController
         {
             case HotkeyAction.FocusUp:
             case HotkeyAction.FocusDown:
-                var next = layout.UpDown(_query.Foreground(), action == HotkeyAction.FocusUp ? -1 : 1);
+                var next = layout.UpDown(_query.Foreground(), action == HotkeyAction.FocusUp ? -1 : 1,
+                    h => strip.IndexOf(h) >= 0);
                 if (next != 0) FocusAndActivate(key, strip, next);
                 return true;
             case HotkeyAction.FocusLeft:
@@ -129,7 +153,7 @@ internal sealed partial class TilingController
     /// <summary>
     /// A managed window got the foreground. Feeds recency. A parked window of a strip with a layout ends the layout,
     /// except as Windows' fallback right after a cell window went away: then focus goes to the most recent cell
-    /// window instead (false: the caller does nothing more).
+    /// window instead (false: the caller does nothing more). With no cell window left, the layout ends either way.
     /// </summary>
     private bool OnLayoutForeground(nint hwnd, StripKey key)
     {
@@ -138,24 +162,48 @@ internal sealed partial class TilingController
             _recency.Touch(hwnd);
             return true;
         }
-        if (!layout.InGrace(Environment.TickCount64))
+        long now = Environment.TickCount64;
+        // The fallback FOREGROUND can arrive before the cell window's hide / minimize / destroy event.
+        VacateGoneCells(layout, now);
+        if (layout.InGrace(now) && MostRecentCellWindow(key, layout) is { } cell)
         {
-            _recency.Touch(hwnd);
-            EndLayout(key, "a parked window was activated");
-            return true;
+            _mover.Activate(cell);
+            return false;
         }
-        if (MostRecentCellWindow(key, layout) is { } cell) _mover.Activate(cell);
-        return false;
+        _recency.Touch(hwnd);
+        EndLayout(key, layout.InGrace(now) ? "no cell windows left" : "a parked window was activated");
+        return true;
+    }
+
+    /// <summary>Cell windows already gone (closed, minimized, hidden, cloaked by their app) leave their cell and start the grace.</summary>
+    private void VacateGoneCells(ActiveLayout layout, long now)
+    {
+        foreach (var h in layout.CellWindows.Where(h => h != 0).ToList())
+        {
+            if (_query.Exists(h) && !_query.IsMinimized(h) && _query.IsVisible(h)
+                && _query.CloakOf(h) is var cloak && (cloak == CloakKind.None || (cloak & CloakKind.Shell) != 0)) continue;
+            layout.Vacate(h, now);
+        }
     }
 
     /// <summary>
     /// A window of a strip with a layout closed, minimized or hid (already out of the strip). A cell window leaves its
     /// cell empty. If it had the focus, the most recent cell window gets it, never a parked one (true: handled).
+    /// True for any window of such a strip, not only cell windows: the usual hand-off would activate the strip's
+    /// focused neighbor, which is usually parked, and that activation would end the layout. If no cell window is
+    /// left, the layout ends and the usual hand-off runs (false).
     /// </summary>
     private bool OnLayoutWindowGone(nint hwnd, StripKey key, bool wasFocused)
     {
         if (!_layouts.TryGetValue(key, out var layout)) return false;
-        layout.Vacate(hwnd, Environment.TickCount64);
+        long now = Environment.TickCount64;
+        layout.Vacate(hwnd, now);
+        if (wasFocused) layout.StartGrace(now); // e.g. a snapped-out window: Windows' fallback follows here too
+        if (!_workspace.Strips.TryGetValue(key, out var strip) || !layout.HasCellWindowIn(h => strip.IndexOf(h) >= 0))
+        {
+            EndLayout(key, "no cell windows left");
+            return false;
+        }
         if (wasFocused && key.Desktop == _currentDesktop && MostRecentCellWindow(key, layout) is { } cell
             && ShouldHandFocusTo(cell, hwnd, key))
             _mover.Activate(cell);
@@ -193,6 +241,12 @@ internal sealed partial class TilingController
     }
 
     private void ForgetRecency(nint hwnd) => _recency.Forget(hwnd);
+
+    /// <summary>A window adopted on its activation counts as used, like any other activation.</summary>
+    private void TouchIfManaged(nint hwnd)
+    {
+        if (_workspace.Find(hwnd) is not null) _recency.Touch(hwnd);
+    }
 
     /// <summary>Pause / RestoreAll: layout state is dropped (the strips are gone too).</summary>
     private void ClearLayouts()

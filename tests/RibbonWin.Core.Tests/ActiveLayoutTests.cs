@@ -78,4 +78,33 @@ public class ActiveLayoutTests
         Assert.Equal(0, l.UpDown(1, 1));
         Assert.Equal(2, l.UpDown(4, -1));
     }
+
+    [Fact]
+    public void UpDown_NeighborNoLongerInTheStrip_GoesNowhere()
+    {
+        var l = new ActiveLayout(LayoutShape.StackLeft, [1, 2, 3], Work);
+        Assert.Equal(0, l.UpDown(1, 1, h => h != 2));
+        Assert.Equal(2, l.UpDown(1, 1, h => true));
+    }
+
+    [Fact]
+    public void HasCellWindowIn_FalseOnceEveryCellIsEmptyOrGone()
+    {
+        var l = new ActiveLayout(LayoutShape.Two, [1, 2], Work);
+        Assert.True(l.HasCellWindowIn(h => true));
+        Assert.False(l.HasCellWindowIn(h => false));
+        l.Vacate(1, 0);
+        Assert.True(l.HasCellWindowIn(h => h == 2));
+        l.Release(2);
+        Assert.False(l.HasCellWindowIn(h => true)); // a released window doesn't count
+    }
+
+    [Fact]
+    public void StartGrace_WithoutEmptyingACell()
+    {
+        var l = new ActiveLayout(LayoutShape.Two, [1, 2], Work);
+        l.StartGrace(100);
+        Assert.True(l.InGrace(100 + ActiveLayout.GraceMs));
+        Assert.Equal([1, 2], l.CellWindows);
+    }
 }

@@ -47,16 +47,29 @@ public sealed class ActiveLayout(LayoutShape Shape, IReadOnlyList<nint> CellWind
         return true;
     }
 
-    /// <summary>Within <see cref="GraceMs"/> of the last <see cref="Vacate"/>.</summary>
+    /// <summary>
+    /// Starts the grace period without emptying a cell: a focused window that wasn't in a cell (one the user snapped
+    /// out) went away, so the next activation is Windows' fallback too.
+    /// </summary>
+    public void StartGrace(long now) => _vacatedAt = now;
+
+    /// <summary>Within <see cref="GraceMs"/> of the last <see cref="Vacate"/> or <see cref="StartGrace"/>.</summary>
     public bool InGrace(long now) => _vacatedAt is { } at && now - at <= GraceMs;
 
-    /// <summary>The window in the cell above (<paramref name="dir"/> &lt; 0) or below, or 0 (none, or empty).</summary>
-    public nint UpDown(nint hwnd, int dir)
+    /// <summary>True if some cell still holds a window for which <paramref name="inStrip"/> is true.</summary>
+    public bool HasCellWindowIn(Func<nint, bool> inStrip) => _cells.Any(h => h != 0 && inStrip(h));
+
+    /// <summary>
+    /// The window in the cell above (<paramref name="dir"/> &lt; 0) or below, or 0 (none, empty, or no longer
+    /// <paramref name="present"/> in the strip).
+    /// </summary>
+    public nint UpDown(nint hwnd, int dir, Func<nint, bool>? present = null)
     {
         int cell = CellOf(hwnd);
         if (cell < 0) return 0;
         int next = Presets.UpDownNeighbors(Shape, cell)[dir < 0 ? 0 : 1];
-        return next < 0 ? 0 : _cells[next];
+        if (next < 0 || _cells[next] == 0) return 0;
+        return present is null || present(_cells[next]) ? _cells[next] : 0;
     }
 
     /// <summary>

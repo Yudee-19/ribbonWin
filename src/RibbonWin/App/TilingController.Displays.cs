@@ -93,7 +93,7 @@ internal sealed partial class TilingController
         if (desktop == Guid.Empty || desktop == found.Key.Desktop) return Follow.Stays;
 
         var target = found.Key with { Desktop = desktop };
-        _workspace.MoveToStrip(hwnd, target);
+        MoveToStrip(hwnd, target);
         RequestLayout(found.Key);
         RequestLayout(target);
         return Follow.Moved;

@@ -67,8 +67,11 @@ back exactly as it was (order, widths, stacks and scroll are never changed by a 
 - **The other windows** of that strip wait out of view in one spot (past a monitor edge shared with another
   monitor, or a 12 px sliver at the left edge).
 - **While a layout is on:** Ctrl+Alt+↑/↓ move between cells. Closing or minimizing a cell window leaves its cell
-  empty, and focus goes to another cell window. Snapping (Win+←/→) or dragging a cell window takes it out of its
-  cell and leaves it where you put it. Maximize and Ctrl+Alt+N work as usual. Applying another layout replaces it.
+  empty, and focus goes to another cell window; when no cell window is left, the layout ends. Snapping (Win+←/→),
+  dragging or resizing a cell window by its border takes it out of its cell and leaves it where you put it.
+  Maximize works as usual. Ctrl+Alt+N sends the window to the other monitor's strip as usual; a window arriving
+  in a strip with a layout (Ctrl+Alt+N, dragged or snapped across) ends that strip's layout, like a new window.
+  Applying another layout replaces it.
 - **It ends (back to the strip) when:** you press Ctrl+Alt+Shift+Backspace or pick "Back to the strip"; you click
   or Alt+Tab to a waiting window (the strip scrolls to it); a new window opens on that monitor; a strip shortcut
   (Ctrl+Alt+←/→, Ctrl+Alt+Shift+←/→, Ctrl+Alt+R, Ctrl+Alt+S, Ctrl+Alt+Shift+S) or a three-finger slide / Alt+wheel

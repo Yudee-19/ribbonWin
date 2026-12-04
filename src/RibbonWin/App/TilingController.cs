@@ -193,7 +193,7 @@ internal sealed partial class TilingController : IDisposable
                 if (monitors.Count < 2) return;
                 int i = monitors.ToList().FindIndex(m => m.DevicePath == key.Monitor);
                 var nextKey = key with { Monitor = monitors[(i + 1) % monitors.Count].DevicePath };
-                _workspace.MoveToStrip(focused.Hwnd, nextKey);
+                MoveToStrip(focused.Hwnd, nextKey);
                 RequestLayout(key);
                 RequestLayout(nextKey);
                 break;
@@ -478,6 +478,7 @@ internal sealed partial class TilingController : IDisposable
         if (_workspace.Find(hwnd) is not { } found)
         {
             Adopt(hwnd, afterFocused: true);
+            TouchIfManaged(hwnd);
             return;
         }
 
@@ -506,7 +507,7 @@ internal sealed partial class TilingController : IDisposable
         if (monitor.DevicePath != found.Key.Monitor)
         {
             var target = found.Key with { Monitor = monitor.DevicePath };
-            _workspace.MoveToStrip(hwnd, target);
+            MoveToStrip(hwnd, target);
             RequestLayout(found.Key);
             RequestLayout(target);
             return;
@@ -556,7 +557,7 @@ internal sealed partial class TilingController : IDisposable
         if (monitor.DevicePath != found.Key.Monitor) // sent to another monitor: it joins that monitor's strip
         {
             var target = found.Key with { Monitor = monitor.DevicePath };
-            _workspace.MoveToStrip(hwnd, target);
+            MoveToStrip(hwnd, target);
             RequestLayout(found.Key);
             RequestLayout(target);
             return;
@@ -622,7 +623,7 @@ internal sealed partial class TilingController : IDisposable
             if (IsSliding(key)) continue; // EndSlide / CancelSlide requests this strip's layout again
 
             var edges = StripEdges.For(monitor.Bounds, allBounds, _settings.Gap);
-            if (_layouts.TryGetValue(key, out var layout)) ApplyActiveLayout(strip, layout, monitor.WorkArea, edges);
+            if (LayoutStillOn(key, strip) is { } layout) ApplyActiveLayout(strip, layout, monitor.WorkArea, edges);
             else ApplyLayout(strip, Layout.Compute(strip, monitor.WorkArea, _layout, edges));
         }
         UpdateSlidableAreas(monitors);

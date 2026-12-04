@@ -60,6 +60,8 @@ internal sealed class WindowQuery(VirtualDesktops desktops)
 
     public bool IsMinimized(nint hwnd) => IsIconic(hwnd);
 
+    public bool IsVisible(nint hwnd) => IsWindowVisible(hwnd);
+
     public bool Exists(nint hwnd) => IsWindow(hwnd);
 
     /// <summary>False for child windows (event hooks also report those).</summary>

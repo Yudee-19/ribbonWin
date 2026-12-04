@@ -195,4 +195,4 @@ fingers are down. It moves no windows and sends no keys.
   8 px; at 200 % scaling a full-width parked column can sit about as close to the neighbor as to its own
   monitor.
 - Fixed-size windows, dialogs, tool windows and full-screen windows are left alone.
-- v1 has no stacks or tabs, no four-finger or pinch gestures, and no settings window.
+- No tabs, no chain mode, no four-finger or pinch gestures, and no settings window yet.

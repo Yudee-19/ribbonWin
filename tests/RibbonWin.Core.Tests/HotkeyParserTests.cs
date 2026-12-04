@@ -77,4 +77,24 @@ public class HotkeyParserTests
         Assert.Empty(errors);
         Assert.Equal(Enum.GetValues<HotkeyAction>().Length, ok.Count);
     }
+
+    [Fact]
+    public void Parse_Brackets_Backspace()
+    {
+        Assert.True(HotkeyParser.TryParse("Ctrl+Alt+Shift+[", out var a, out _));
+        Assert.Equal(0xDBu, a.VirtualKey);
+        Assert.True(HotkeyParser.TryParse("Ctrl+Alt+Shift+]", out var b, out _));
+        Assert.Equal(0xDDu, b.VirtualKey);
+        Assert.True(HotkeyParser.TryParse("Ctrl+Alt+Shift+Backspace", out var c, out _));
+        Assert.Equal(0x08u, c.VirtualKey);
+    }
+
+    [Fact]
+    public void Defaults_ParseAll_NoDuplicates()
+    {
+        var (ok, errors) = HotkeyParser.ParseAll(Settings.Defaults.Hotkeys);
+        Assert.Empty(errors);
+        Assert.Equal(ok.Count, ok.Values.Distinct().Count());
+        Assert.Equal(19, ok.Count);
+    }
 }

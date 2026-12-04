@@ -20,6 +20,18 @@ public sealed record Settings
         ["cycleWidth"] = "Ctrl+Alt+R",
         ["sendToNextMonitor"] = "Ctrl+Alt+N",
         ["togglePause"] = "Ctrl+Alt+P",
+        ["stackLeft"] = "Ctrl+Alt+S",
+        ["unstack"] = "Ctrl+Alt+Shift+S",
+        ["focusUp"] = "Ctrl+Alt+Up",
+        ["focusDown"] = "Ctrl+Alt+Down",
+        ["layoutTwo"] = "Ctrl+Alt+Shift+2",
+        ["layoutThree"] = "Ctrl+Alt+Shift+3",
+        ["layoutStackLeft"] = "Ctrl+Alt+Shift+[",
+        ["layoutStackRight"] = "Ctrl+Alt+Shift+]",
+        ["layoutFour"] = "Ctrl+Alt+Shift+4",
+        ["layoutFive"] = "Ctrl+Alt+Shift+5",
+        ["layoutSix"] = "Ctrl+Alt+Shift+6",
+        ["layoutBack"] = "Ctrl+Alt+Shift+Backspace",
     };
 
     public string[] Ignore { get; init; } =

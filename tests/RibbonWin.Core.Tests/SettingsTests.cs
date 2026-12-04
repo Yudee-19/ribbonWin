@@ -123,4 +123,16 @@ public sealed class SettingsTests : IDisposable
         Assert.True(s.Gestures);
         Assert.Equal(1.5, s.GestureSensitivity);
     }
+
+    [Fact]
+    public void PartialFile_KeepsNewDefaults()
+    {
+        var path = WriteFile("{ \"hotkeys\": { \"focusLeft\": \"Ctrl+Alt+A\" } }");
+        var (s, err) = SettingsStore.Load(path, Settings.Defaults);
+        Assert.Null(err);
+        Assert.Equal("Ctrl+Alt+A", s.Hotkeys["focusLeft"]);
+        Assert.Equal("Ctrl+Alt+Shift+4", s.Hotkeys["layoutFour"]);
+        Assert.Equal("Ctrl+Alt+Shift+Backspace", s.Hotkeys["layoutBack"]);
+        Assert.Equal("Ctrl+Alt+S", s.Hotkeys["stackLeft"]);
+    }
 }

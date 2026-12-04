@@ -1,6 +1,8 @@
 namespace RibbonWin.Core;
 
-public enum HotkeyAction { FocusLeft, FocusRight, MoveLeft, MoveRight, CycleWidth, SendToNextMonitor, TogglePause }
+public enum HotkeyAction { FocusLeft, FocusRight, MoveLeft, MoveRight, CycleWidth, SendToNextMonitor, TogglePause,
+    StackLeft, Unstack, FocusUp, FocusDown, LayoutTwo, LayoutThree, LayoutStackLeft, LayoutStackRight,
+    LayoutFour, LayoutFive, LayoutSix, LayoutBack }
 
 /// <summary>Values match the Win32 MOD_* constants.</summary>
 [Flags]
@@ -72,6 +74,9 @@ public static class HotkeyParser
             case "UP": return 0x26;
             case "RIGHT": return 0x27;
             case "DOWN": return 0x28;
+            case "[": return 0xDB;
+            case "]": return 0xDD;
+            case "BACKSPACE": return 0x08;
         }
         if (p.Length == 1 && p[0] is >= 'A' and <= 'Z') return p[0];
         if (p.Length == 1 && p[0] is >= '0' and <= '9') return p[0];

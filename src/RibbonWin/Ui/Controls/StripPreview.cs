@@ -15,6 +15,8 @@ namespace RibbonWin.Ui.Controls;
 /// follows <see cref="Gap"/> and the last window's width follows <see cref="LastWidth"/>, animated.</item>
 /// <item>Settings › Gestures › Try it (<see cref="Interactive"/> true): six labelled windows dragged with the mouse
 /// (or the arrow keys) at <see cref="Sensitivity"/>; on release it settles on a window like a three-finger slide.</item>
+/// <item>The welcome tour's hero (<see cref="Hero"/>): labelled windows that slide along by themselves
+/// (<see cref="StartAutoSlide"/>), one window every 1.8 s.</item>
 /// </list>
 /// Window title bars use the accent at different strengths, so the preview follows the Windows accent live.
 /// </summary>
@@ -39,12 +41,16 @@ internal sealed class StripPreview : WpfControls.Border
     private bool _dragging;
     private double _dragStartX, _dragBase;
     private readonly List<(long T, double X)> _samples = [];
+    private System.Windows.Threading.DispatcherTimer? _auto;
+    private int _autoIndex;
 
     /// <param name="labels">Null for the Strip preview; window names for Try it.</param>
-    public StripPreview(string[]? labels)
+    public StripPreview(string[]? labels) : this(labels, interactive: labels is not null) { }
+
+    private StripPreview(string[]? labels, bool interactive)
     {
         _labels = labels ?? [];
-        Interactive = labels is not null;
+        Interactive = interactive;
         CornerRadius = new Wpf.CornerRadius(6);
         BorderThickness = new Wpf.Thickness(1);
         SetResourceReference(BackgroundProperty, "SubtleFillColorSecondaryBrush");
@@ -71,6 +77,43 @@ internal sealed class StripPreview : WpfControls.Border
     }
 
     public bool Interactive { get; }
+
+    /// <summary>The welcome tour's strip: labelled windows, not draggable; <see cref="StartAutoSlide"/> moves it.</summary>
+    public static StripPreview Hero(string[] labels, string name)
+    {
+        var hero = new StripPreview(labels, interactive: false);
+        Wpf.Automation.AutomationProperties.SetName(hero, name);
+        return hero;
+    }
+
+    /// <summary>
+    /// Slides one window along every 1.8 s, then back to the start (the mockup's hero). With Windows' animation
+    /// effects off it stays still on the first window; that is checked on every tick, so a change applies at once.
+    /// </summary>
+    public void StartAutoSlide()
+    {
+        if (_auto is null)
+        {
+            _auto = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1800) };
+            _auto.Tick += (_, _) => AutoStep();
+        }
+        _autoIndex = 0;
+        SetOffset(0, animate: false);
+        _auto.Start();
+    }
+
+    public void StopAutoSlide()
+    {
+        _auto?.Stop();
+        _autoIndex = 0;
+        SetOffset(0, animate: false);
+    }
+
+    private void AutoStep()
+    {
+        _autoIndex = Motion.Enabled ? (_autoIndex + 1) % Math.Max(1, _items.Count - 1) : 0;
+        SetOffset(_autoIndex * Step, animate: Motion.Enabled);
+    }
 
     /// <summary>The gap setting in pixels; drawn at half scale, as in the mockup.</summary>
     public double Gap
@@ -106,11 +149,12 @@ internal sealed class StripPreview : WpfControls.Border
 
     private void Build()
     {
-        if (Interactive)
+        if (_labels.Length > 0)
         {
             for (int i = 0; i < _labels.Length; i++) _items.Add(Mini(i, 14, _labels[i]));
-            Wpf.Automation.AutomationProperties.SetName(this,
-                "Try it: drag across the preview, or press the left and right arrow keys, to slide the strip");
+            if (Interactive)
+                Wpf.Automation.AutomationProperties.SetName(this,
+                    "Try it: drag across the preview, or press the left and right arrow keys, to slide the strip");
         }
         else
         {
@@ -201,7 +245,7 @@ internal sealed class StripPreview : WpfControls.Border
             item.Height = itemHeight;
             if (item is WpfControls.Grid pair) pair.RowDefinitions[1].Height = new Wpf.GridLength(_gap);
             WpfControls.Canvas.SetLeft(item, x);
-            x += (item == _items[^1] && !Interactive ? 0 : item.Width) + _gap;
+            x += item.Width + _gap;
         }
         if (Interactive) SetOffset(Math.Clamp(_offset, 0, MaxOffset), animate: false);
     }
@@ -216,6 +260,11 @@ internal sealed class StripPreview : WpfControls.Border
             _shift.X = -offset;
         }
     }
+
+    /// <summary>A screen reader gets the preview's name (a Border has no automation peer of its own).</summary>
+    protected override Wpf.Automation.Peers.AutomationPeer OnCreateAutomationPeer() =>
+        new IllustrationAutomationPeer(this, Interactive ? Wpf.Automation.Peers.AutomationControlType.Custom
+            : Wpf.Automation.Peers.AutomationControlType.Image);
 
     // ---- Try it ----
 

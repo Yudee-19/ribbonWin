@@ -11,6 +11,9 @@ namespace RibbonWin.Ui;
 /// no single-instance mutex, adds no tray icon and writes no settings file.
 /// <list type="bullet">
 /// <item><c>--page=NAME</c> opens only Settings, at that page (strip, shortcuts, gestures, layouts, apps, help).</item>
+/// <item><c>welcome</c> opens only the welcome tour (as on a first run; "tour seen" is kept in memory). With it,
+/// <c>--step=1..4</c> opens at that step, and <c>--readiness=ready|swipes|none</c> stands in for the touchpad check
+/// (with <c>swipes</c>, Open touchpad settings acts as if the user turned Windows' swipes off).</item>
 /// <item><c>--theme=light|dark</c> forces light or dark instead of following Windows (for screenshots of both).</item>
 /// <item><c>--custom</c> starts from values the controls can't show (they read "Custom (...)").</item>
 /// <item><c>--readonly</c> makes every save fail, as if settings.json couldn't be written.</item>
@@ -25,15 +28,31 @@ internal static class PreviewUi
         bool? forceLight = Arg("--theme")?.ToLowerInvariant() switch { "light" => true, "dark" => false, _ => null };
         bool custom = args.Contains("--custom", StringComparer.OrdinalIgnoreCase);
         bool readOnly = args.Contains("--readonly", StringComparer.OrdinalIgnoreCase);
+        bool welcome = args.Contains("welcome", StringComparer.OrdinalIgnoreCase);
+        int step = int.TryParse(Arg("--step"), out var s) ? s - 1 : 0;
+        ReadinessState? readiness = Arg("--readiness")?.ToLowerInvariant() switch
+        {
+            "ready" => ReadinessState.Ready,
+            "swipes" => ReadinessState.WindowsSwipesOn,
+            "none" => ReadinessState.NoTouchpad,
+            _ => null,
+        };
 
         SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
-        var controller = new PreviewController(custom, readOnly);
+        var controller = new PreviewController(custom, readOnly) { ForcedReadiness = readiness };
         using var ui = new UiHost(controller, ex =>
         {
             Log.Error("Preview UI crashed.", ex);
             Application.ExitThread();
-        }, preview: true, forceLight: forceLight);
+        }, new UiStateFile(null), preview: true, forceLight: forceLight);
         ui.LastWindowClosed += Application.ExitThread;
+
+        if (welcome)
+        {
+            SynchronizationContext.Current!.Post(_ => ui.ShowWelcome(step), null);
+            Application.Run();
+            return;
+        }
 
         if (page is not null)
         {
@@ -82,15 +101,36 @@ internal sealed class PreviewController : IUiController
     public bool Paused { get; private set; }
     public int WindowCount => Paused ? 0 : 5;
     public int MonitorCount => Paused ? 0 : 1;
-    public bool StartWithWindows { get; set; }
+    public bool StartWithWindows
+    {
+        get => _startWithWindows;
+        set
+        {
+            _startWithWindows = value;
+            Log.Info($"(preview) Start with Windows: {value}.");
+        }
+    }
+    private bool _startWithWindows;
     public Settings Settings { get; private set; }
+
+    /// <summary><c>--readiness=</c>: the touchpad check's answer, instead of this PC's.</summary>
+    public ReadinessState? ForcedReadiness { get; set; }
 
     public event Action? PausedChanged;
     public event Action? StatusChanged;
     public event Action? SettingsChanged;
 
-    public void Pause() => SetPaused(true);
-    public void Resume() => SetPaused(false);
+    public void Pause()
+    {
+        Log.Info("(preview) Pause.");
+        SetPaused(true);
+    }
+
+    public void Resume()
+    {
+        Log.Info("(preview) Resume.");
+        SetPaused(false);
+    }
 
     public void ApplyPreset(LayoutShape shape, Drawing.Point screenPoint) => Log.Info($"(preview) Layout {shape} at {screenPoint}.");
     public void BackToStrip(Drawing.Point screenPoint) => Log.Info($"(preview) Back to the strip at {screenPoint}.");
@@ -126,8 +166,15 @@ internal sealed class PreviewController : IUiController
         if (suspended) _registered.Clear(); else Register();
     }
 
-    public ReadinessState GestureReadiness() => AppInfo.GestureReadiness();
-    public void OpenTouchpadSettings() => Log.Info("(preview) Open touchpad settings.");
+    public ReadinessState GestureReadiness() => ForcedReadiness ?? AppInfo.GestureReadiness();
+
+    public void OpenTouchpadSettings()
+    {
+        Log.Info("(preview) Open touchpad settings.");
+        if (ForcedReadiness == ReadinessState.WindowsSwipesOn) ForcedReadiness = ReadinessState.Ready; // as if fixed there
+    }
+
+    public void ShowNotice(Notice notice) => Log.Info($"(preview) Notice: {notice.Title} / {notice.Body}");
 
     public IReadOnlyList<AppWindow> AppWindows()
     {

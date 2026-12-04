@@ -79,4 +79,7 @@ internal interface IUiController
 
     /// <summary>Monitors, touchpad, settings, version and the last log lines, with window titles removed.</summary>
     string DiagnosticInfo();
+
+    /// <summary>Shows a notification (the welcome tour's "RibbonWin is on").</summary>
+    void ShowNotice(Notice notice);
 }

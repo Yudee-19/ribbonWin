@@ -23,6 +23,7 @@ internal sealed class TrayApp : ApplicationContext, IUiController
     private readonly TrayIcon _tray;
     private readonly INotifier _notifier;
     private readonly SingleInstance _instance = new();
+    private readonly UiStateFile _uiState;
     private Settings _settings;
     private bool _disposed;
     /// <summary>The Windows-swipes reminder was shown this run (at startup or on the first skipped swipe).</summary>
@@ -51,7 +52,9 @@ internal sealed class TrayApp : ApplicationContext, IUiController
         _controller.PausedChanged += OnPausedChanged;
         _controller.CountsChanged += OnCountsChanged;
 
-        _ui = new UiHost(this, onCrash);
+        // ui-state.json sits next to settings.json; Reset all settings never touches it (decision 5).
+        _uiState = new UiStateFile(Path.Combine(Path.GetDirectoryName(settingsPath) ?? ".", "ui-state.json"));
+        _ui = new UiHost(this, onCrash, _uiState);
         _tray = new TrayIcon(_ui.Theme, () =>
             (_controller.Paused, StatusText.Tooltip(_controller.Paused, _controller.TiledWindowCount, _controller.TiledMonitorCount)));
         _tray.Clicked += () => _ui.ToggleFlyout(Cursor.Position, _tray.IconRect());
@@ -67,18 +70,25 @@ internal sealed class TrayApp : ApplicationContext, IUiController
             _notifier.Show(Notices.SettingsUnreadable(settingsError, keepingPrevious: false));
         }
         NotifyHotkeyProblems(settings, RegisterHotkeys(settings));
-        if (ShouldShowSwipeNotice(settings)) NotifySwipes();
+        // The tour's swipes step covers this on a first run (a swipe skipped later still reminds once).
+        if (_uiState.TourSeen && ShouldShowSwipeNotice(settings)) NotifySwipes();
     }
 
     /// <summary>
-    /// Adopts the existing windows, then turns gestures on once the message loop runs (the mouse hook needs it pumped).
+    /// Adopts the existing windows, then turns gestures on once the message loop runs (the mouse hook needs it pumped)
+    /// and, until it has been seen, opens the welcome tour: tiling has started and the tray icon exists by then.
     /// Separate from the constructor so crash handlers can reach the instance first.
     /// </summary>
     public void Start()
     {
         _controller.Start();
         _tray.Refresh();
-        _context.Post(_ => { if (!_disposed) _gestures.Start(); }, null);
+        _context.Post(_ =>
+        {
+            if (_disposed) return;
+            _gestures.Start();
+            if (!_uiState.TourSeen) _ui.ShowWelcome();
+        }, null);
     }
 
     public void RestoreAll() => _controller.RestoreAll();
@@ -200,6 +210,11 @@ internal sealed class TrayApp : ApplicationContext, IUiController
     public IReadOnlyList<AppWindow> AppWindows() => _controller.AppWindows();
 
     public string DiagnosticInfo() => AppInfo.DiagnosticInfo(_settings);
+
+    public void ShowNotice(Notice notice)
+    {
+        if (!_disposed) _notifier.Show(notice);
+    }
 
     // ----
 

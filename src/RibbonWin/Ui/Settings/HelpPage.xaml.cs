@@ -43,10 +43,7 @@ internal partial class HelpPage : WpfControls.UserControl, ISettingsPageView
                 warning: true);
     }
 
-    private void OnTour(object sender, Wpf.RoutedEventArgs e)
-    {
-        if (!_model.ShowWelcome()) Say(TourRow, "The welcome tour is coming soon.");
-    }
+    private void OnTour(object sender, Wpf.RoutedEventArgs e) => _model.ShowWelcome();
 
     private void OnReset(object sender, Wpf.RoutedEventArgs e)
     {

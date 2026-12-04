@@ -70,7 +70,10 @@ public static class ShortcutRules
     public const string UnsupportedKeyText =
         "That key can't be used in a shortcut. Use a letter, a number, an arrow, F1 to F24, [, ] or Backspace.";
 
-    public static string Display(Hotkey hotkey)
+    public static string Display(Hotkey hotkey) => string.Join(" + ", Keys(hotkey));
+
+    /// <summary>The keycaps of a shortcut, in <see cref="Display"/>'s order: ["Ctrl", "Alt", "→"].</summary>
+    public static IReadOnlyList<string> Keys(Hotkey hotkey)
     {
         var parts = new List<string>();
         if (hotkey.Modifiers.HasFlag(KeyModifiers.Ctrl)) parts.Add("Ctrl");
@@ -78,8 +81,18 @@ public static class ShortcutRules
         if (hotkey.Modifiers.HasFlag(KeyModifiers.Shift)) parts.Add("Shift");
         if (hotkey.Modifiers.HasFlag(KeyModifiers.Win)) parts.Add("Win");
         parts.Add(KeyName(hotkey.VirtualKey));
-        return string.Join(" + ", parts);
+        return parts;
     }
+
+    /// <summary><see cref="Display"/> for a screen reader: arrows by name ("Ctrl + Alt + Right arrow").</summary>
+    public static string Spoken(Hotkey hotkey) => string.Join(" + ", Keys(hotkey).Select(k => k switch
+    {
+        "←" => "Left arrow",
+        "→" => "Right arrow",
+        "↑" => "Up arrow",
+        "↓" => "Down arrow",
+        _ => k,
+    }));
 
     private static string KeyName(uint vk) => vk switch
     {

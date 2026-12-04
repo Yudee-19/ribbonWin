@@ -70,6 +70,16 @@ public static class Notices
     private static HotkeyAction? Action(string name) =>
         Enum.TryParse<HotkeyAction>(name, ignoreCase: true, out var a) && Enum.IsDefined(a) ? a : null;
 
+    /// <summary>
+    /// The welcome tour's Start tiling (mockup toast). Paused when "Tile the windows that are open now" was off.
+    /// </summary>
+    /// <param name="pauseShortcut">The pause shortcut's display text, or null when it has none.</param>
+    public static Notice TourDone(bool paused, string? pauseShortcut) => paused
+        ? new("RibbonWin is paused",
+            "Your windows stay where they are. To start tiling, click RibbonWin in the tray next to the clock"
+            + (pauseShortcut is null ? "." : $", or press {pauseShortcut}."))
+        : new("RibbonWin is on", "Your windows are in the strip. Find RibbonWin in the tray next to the clock.");
+
     /// <summary>The SettingsStore error kinds: "Invalid 'field'..." (validation), could not write, could not read.</summary>
     private static string SettingsCause(string error)
     {

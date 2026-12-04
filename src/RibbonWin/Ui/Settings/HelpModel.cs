@@ -29,11 +29,13 @@ internal sealed class HelpModel(SettingsSession session, Func<bool> showWelcome)
     /// <summary>Opens the report page; false if Windows couldn't.</summary>
     public bool OpenReportPage() => CanReport && AppInfo.OpenUri(AppInfo.ReportProblemUrl);
 
-    /// <summary>False until the tour exists (Task 4).</summary>
+    /// <summary>Opens the tour (false only while RibbonWin is quitting).</summary>
     public bool ShowWelcome() => showWelcome();
 
-    /// <summary>Writes the defaults (ui-state.json, with "tour seen", is a separate file and is kept).</summary>
-    /// <summary>False when settings.json couldn't be written (the defaults still apply this run).</summary>
+    /// <summary>
+    /// Writes the defaults (ui-state.json, with "tour seen", is a separate file and is kept). False when settings.json
+    /// couldn't be written (the defaults still apply this run).
+    /// </summary>
     public bool ResetAll() => session.Save(Settings.Defaults).Saved;
 
     public void OpenSettingsFile()

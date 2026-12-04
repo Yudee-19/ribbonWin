@@ -1,4 +1,5 @@
 using System.Windows.Interop;
+using System.Windows.Media.Imaging;
 using RibbonWin.Win32;
 using Wpf = System.Windows;
 using WpfMedia = System.Windows.Media;
@@ -20,6 +21,29 @@ internal static class WindowEffects
         void OnTheme() => Apply(window, backdrop);
         theme.Changed += OnTheme;
         window.Closed += (_, _) => theme.Changed -= OnTheme;
+    }
+
+    /// <summary>The title-bar and taskbar icon: the glyph in the current accent, redrawn when the accent changes.</summary>
+    public static void AttachGlyphIcon(Wpf.Window window, Theme theme)
+    {
+        void Show()
+        {
+            var c = theme.Palette.FillFor(AccentPalette.AppsUseLightTheme());
+            using var icon = Glyph.CreateIcon(32, System.Drawing.Color.FromArgb(c.R, c.G, c.B), out var handle);
+            try
+            {
+                var source = Imaging.CreateBitmapSourceFromHIcon(handle, Wpf.Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                source.Freeze();
+                window.Icon = source;
+            }
+            finally
+            {
+                Native.DestroyIcon(handle);
+            }
+        }
+        Show();
+        theme.Changed += Show;
+        window.Closed += (_, _) => theme.Changed -= Show;
     }
 
     private static void Apply(Wpf.Window window, int backdrop)

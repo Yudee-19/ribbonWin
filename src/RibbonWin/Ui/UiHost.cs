@@ -1,5 +1,6 @@
 using System.Drawing.Imaging;
 using RibbonWin.Ui.Preferences;
+using RibbonWin.Ui.Welcome;
 using RibbonWin.Win32;
 using Drawing = System.Drawing;
 using Wpf = System.Windows;
@@ -19,10 +20,12 @@ internal sealed class UiHost : IDisposable
 
     private readonly IUiController _controller;
     private readonly bool _preview;
+    private readonly UiStateFile _uiState;
     private readonly HashSet<Wpf.Window> _open = [];
     private TrayFlyout? _flyout;
     private long _flyoutClosedAt;
     private SettingsWindow? _settings;
+    private WelcomeWindow? _welcome;
     private string? _toastIconPath;
     private bool _disposed;
 
@@ -32,11 +35,13 @@ internal sealed class UiHost : IDisposable
     public event Action? LastWindowClosed;
 
     /// <param name="onCrash">The app's UI-thread crash path (restore windows, exit); WPF dispatcher exceptions go there.</param>
+    /// <param name="uiState">ui-state.json (whether the welcome tour was seen).</param>
     /// <param name="preview">The flyout stays open when it loses focus, so it can be looked at.</param>
     /// <param name="forceLight"><c>--preview-ui --theme=</c> only: light or dark instead of following Windows.</param>
-    public UiHost(IUiController controller, Action<Exception> onCrash, bool preview = false, bool? forceLight = null)
+    public UiHost(IUiController controller, Action<Exception> onCrash, UiStateFile uiState, bool preview = false, bool? forceLight = null)
     {
         _controller = controller;
+        _uiState = uiState;
         _preview = preview;
         var app = Wpf.Application.Current ?? new Wpf.Application();
         app.ShutdownMode = Wpf.ShutdownMode.OnExplicitShutdown;
@@ -98,13 +103,24 @@ internal sealed class UiHost : IDisposable
     }
 
     /// <summary>
-    /// Opens the welcome tour (Help › Show the welcome tour again). Task 4 implements the tour; until then this returns
-    /// false and the caller says it isn't available yet.
+    /// Opens the welcome tour (at startup until it was seen, and from Help › Show the welcome tour again), or brings it
+    /// forward when it is open. False only after shutdown began.
     /// </summary>
-    public bool ShowWelcome()
+    public bool ShowWelcome() => ShowWelcome(0);
+
+    /// <param name="step">The step to open at (0–3): <c>--preview-ui welcome --step=</c>.</param>
+    public bool ShowWelcome(int step)
     {
-        Log.Info("Welcome tour requested (not built yet).");
-        return false;
+        if (_disposed) return false;
+        if (_welcome is not null)
+        {
+            _welcome.BringForward();
+            return true;
+        }
+        _welcome = new WelcomeWindow(_controller, Theme, _uiState, step);
+        Track(_welcome, () => _welcome = null);
+        _welcome.Open();
+        return true;
     }
 
     /// <summary>

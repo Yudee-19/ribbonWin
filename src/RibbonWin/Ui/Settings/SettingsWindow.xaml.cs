@@ -1,5 +1,4 @@
 using System.Windows.Interop;
-using System.Windows.Media.Imaging;
 using RibbonWin.Core.Ui;
 using RibbonWin.Ui.Controls;
 using RibbonWin.Win32;
@@ -28,28 +27,26 @@ internal partial class SettingsWindow : Wpf.Window
     ];
 
     private readonly IUiController _controller;
-    private readonly Theme _theme;
     private readonly Func<bool> _showWelcome;
     private readonly SettingsSession _session;
     private readonly Dictionary<SettingsPage, ISettingsPageView> _pages = [];
     private ISettingsPageView? _current;
 
-    /// <param name="showWelcome">Opens the welcome tour; false while it isn't available (Help says so).</param>
+    /// <param name="showWelcome">Opens the welcome tour.</param>
     public SettingsWindow(IUiController controller, Theme theme, Func<bool> showWelcome)
     {
         _controller = controller;
-        _theme = theme;
         _showWelcome = showWelcome;
         _session = new SettingsSession(controller);
         InitializeComponent();
         WindowEffects.Attach(this, theme, UiNative.DWMSBT_MAINWINDOW);
+        WindowEffects.AttachGlyphIcon(this, theme);
         GlyphHost.Content = new AppGlyph(30, 3);
         foreach (var (_, label, icon) in NavItems) Nav.Items.Add(NavItem(label, icon));
 
         _session.Changed += OnSettingsChanged;
         _controller.PausedChanged += OnStatusChanged;
         _controller.StatusChanged += OnStatusChanged;
-        _theme.Changed += ShowIcon;
         // Pages re-read what can change outside (touchpad readiness, open apps) when they are shown, not on every
         // activation, so coming back to the window keeps a page's inline messages.
         Deactivated += (_, _) => _current?.OnHidden();
@@ -59,12 +56,10 @@ internal partial class SettingsWindow : Wpf.Window
             _session.Changed -= OnSettingsChanged;
             _controller.PausedChanged -= OnStatusChanged;
             _controller.StatusChanged -= OnStatusChanged;
-            _theme.Changed -= ShowIcon;
             _session.Dispose(); // saves a slider change still waiting
             _controller.SuspendHotkeys(false);
         };
 
-        ShowIcon();
         ShowStatus();
         Nav.SelectedIndex = 0;
     }
@@ -111,23 +106,6 @@ internal partial class SettingsWindow : Wpf.Window
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd != 0 && Native.GetWindowRect(hwnd, out var r)) return new Drawing.Point((r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2);
         return Drawing.Point.Empty;
-    }
-
-    /// <summary>The title-bar and taskbar icon: the glyph in the current accent.</summary>
-    private void ShowIcon()
-    {
-        var c = _theme.Palette.FillFor(AccentPalette.AppsUseLightTheme());
-        using var icon = Glyph.CreateIcon(32, Drawing.Color.FromArgb(c.R, c.G, c.B), out var handle);
-        try
-        {
-            var source = Imaging.CreateBitmapSourceFromHIcon(handle, Wpf.Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
-            source.Freeze();
-            Icon = source;
-        }
-        finally
-        {
-            Native.DestroyIcon(handle);
-        }
     }
 
     private static WpfControls.ListBoxItem NavItem(string label, string icon)

@@ -1,0 +1,85 @@
+namespace RibbonWin.Core.Ui;
+
+/// <summary>A row of the tour's key-shortcuts step: the keycaps, what it does, and both for a screen reader.</summary>
+public sealed record TourShortcut(HotkeyAction Action, IReadOnlyList<string> Keys, string Text, string Spoken);
+
+/// <summary>What Start tiling does to the pause state.</summary>
+public enum PauseChange { None, Pause, Resume }
+
+/// <summary>The welcome tour's wording and rules (spec Goal 1, mockup "Welcome" stage, decision 1).</summary>
+public static class WelcomeTour
+{
+    public const int StepCount = 4;
+
+    /// <summary>The actions step 2 shows, in the mockup's order, with what each does.</summary>
+    private static readonly (HotkeyAction Action, string Text)[] Shown =
+    [
+        (HotkeyAction.FocusRight, "Move to the next window. The strip slides with you."),
+        (HotkeyAction.CycleWidth, "Make the window narrower or wider."),
+        (HotkeyAction.LayoutFour, "Put four windows in a grid."),
+        (HotkeyAction.TogglePause, "Pause. Every window goes back to where it was."),
+    ];
+
+    public static string StepLabel(int step) => $"Step {step + 1} of {StepCount}";
+
+    public static string NextLabel(int step) => step >= StepCount - 1 ? "Start tiling" : "Next";
+
+    /// <summary>
+    /// Step 2's rows from the user's current shortcuts (settings.json's hotkeys). An action without a usable shortcut
+    /// (unbound, or one that can't be read) has no row. The grid row names the Back to the strip shortcut when there is one.
+    /// </summary>
+    public static IReadOnlyList<TourShortcut> ShortcutRows(Dictionary<string, string> hotkeys)
+    {
+        var keys = HotkeyParser.ParseAll(hotkeys).Ok;
+        var rows = new List<TourShortcut>();
+        foreach (var (action, text) in Shown)
+        {
+            if (!keys.TryGetValue(action, out var key)) continue;
+            var line = action == HotkeyAction.LayoutFour && keys.TryGetValue(HotkeyAction.LayoutBack, out var back)
+                ? $"{text} {ShortcutRules.Display(back)} brings the strip back."
+                : text;
+            rows.Add(new(action, ShortcutRules.Keys(key), line, $"{ShortcutRules.Spoken(key)}: {line}"));
+        }
+        return rows;
+    }
+
+    public static string KeysLead(int rows) => rows > 0
+        ? "You can change any of these later in Settings."
+        : "You have no shortcuts set for these yet. Pick your own in Settings › Shortcuts.";
+
+    /// <summary>Step 3's status box.</summary>
+    /// <param name="wasWarning">The box showed the warning earlier in this tour (so "any more" is true).</param>
+    /// <param name="altWheel">The Alt + mouse wheel setting, for the no-touchpad hint.</param>
+    public static (string Title, string Text) Swipes(ReadinessState state, bool wasWarning, bool altWheel) => state switch
+    {
+        ReadinessState.Ready => ("Three-finger swipes are ready",
+            wasWarning ? "Windows isn't using them any more, so RibbonWin can." : "Windows isn't using them, so RibbonWin can."),
+        ReadinessState.WindowsSwipesOn => ("Windows is using three-finger swipes",
+            "Set Swipes to Nothing so RibbonWin can use them. Your four-finger gestures stay as they are."),
+        _ => ("No Precision Touchpad found",
+            "Three-finger swipes need one, so you can skip this step. With a mouse, "
+            + (altWheel ? "Alt + mouse wheel slides the strip." : "turn on Alt + mouse wheel in Settings › Gestures.")),
+    };
+
+    /// <summary>
+    /// The help line of "Tile the windows that are open now". Switched off, RibbonWin starts paused (decision 1), so it
+    /// says that rather than the mockup's "only tile new windows".
+    /// </summary>
+    /// <param name="pauseShortcut">The pause shortcut's display text, or null when it has none.</param>
+    public static string TileNowText(string? pauseShortcut) =>
+        "Or leave them where they are and start paused. Resume from the tray"
+        + (pauseShortcut is null ? "." : $" or with {pauseShortcut}.");
+
+    /// <summary>On the first run the switch starts on (the mockup); reopened from Help it shows how things are.</summary>
+    public static bool StartWithWindowsDefault(bool firstRun, bool current) => firstRun || current;
+
+    /// <summary>On the first run the switch starts on; reopened from Help it is on unless tiling is paused.</summary>
+    public static bool TileNowDefault(bool firstRun, bool paused) => firstRun || !paused;
+
+    /// <summary>
+    /// Start tiling: "Tile the windows that are open now" off means paused (decision 1); on means tiling, which
+    /// resumes when the tour was reopened while paused.
+    /// </summary>
+    public static PauseChange Finish(bool tileNow, bool paused) =>
+        tileNow == !paused ? PauseChange.None : tileNow ? PauseChange.Resume : PauseChange.Pause;
+}

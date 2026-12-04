@@ -1,0 +1,88 @@
+# RibbonWin manual test checklist
+
+The tiler has never been run by the people who built it. Running it rearranges your real windows. Work
+through this list on your own machine. Tray **Quit** puts every window back where it started.
+
+Logs are in `%APPDATA%\RibbonWin\log.txt`. `RibbonWin.exe --diag` shows what RibbonWin sees without moving
+anything.
+
+## 1. Basics (one monitor, one desktop)
+- [ ] Start `RibbonWin.exe` and open 3 resizable apps. They form a strip of half-width columns with 8 px gaps,
+      and the tray shows the three-bar icon.
+- [ ] Ctrl+Alt+→ / ← moves focus column by column and scrolls the strip, with 12 px slivers at the free edges.
+      Afterwards, Alt+F still opens app menus normally.
+- [ ] Ctrl+Alt+R cycles ⅓ → ½ → ⅔ → 1. Ctrl+Alt+Shift+← / → swaps the focused column with its neighbour.
+- [ ] Maximize a window (button or Win+↑): it fills the screen and the others don't move. Restore it: it goes
+      back to its slot and width.
+- [ ] Win+← / Win+→ on a column: the strip re-lays out right away. There is no overlap, loop or flicker.
+- [ ] Drag a window by its title bar: it reorders to the nearest slot. Resize an edge: the width snaps to a step.
+      Click and drag a column that isn't focused: it doesn't jump while you drag.
+- [ ] Close the focused window: the neighbour gets focus and the strip doesn't jump far.
+- [ ] Minimize a window: the gap closes. Restore it: it comes back next to the focused column.
+- [ ] Click a sliver, or Alt+Tab to an off-screen window: the strip scrolls to it.
+- [ ] Ctrl+Alt+P or tray Pause: every window returns to its original spot. Resume re-tiles them.
+- [ ] A typo in `settings.json`, then tray Reload settings: a balloon names the error and the old hotkeys still
+      work. A hotkey that is already taken: a balloon names the conflict.
+- [ ] Launch RibbonWin a second time: a balloon says it's already running.
+- [ ] Tray Quit: every window is back where it started, `state.json` is gone, and the tray icon disappears.
+
+## 2. Maximized windows, focus, and hung apps
+- [ ] Start or Resume with several maximized windows: none flash or activate in turn, and the window that was in
+      front stays in front.
+- [ ] Pause or Quit with an originally maximized window on the current desktop: it comes back maximized. On
+      another desktop: no desktop switch, and it comes back un-maximized at its original position.
+- [ ] A window on monitor 1 closes itself while you work on monitor 2: focus stays on monitor 2.
+- [ ] Make an app "Not responding" (e.g. a debugger break): RibbonWin stays responsive.
+- [ ] Heavy typing and scrolling in a browser: no CPU spike from RibbonWin.
+
+## 3. Virtual desktops
+- [ ] Open a window on desktop 2, switch to desktop 1, and run `--diag`. That window's row shows `Cloak=Shell`
+      and `manageable=True`.
+- [ ] Desktop 1 holds [A, B] and desktop 2 holds [C]. Switch back and forth: each keeps its order, widths and
+      scroll.
+- [ ] A new window on a fresh desktop is tiled, and stays tiled after you switch away and back.
+- [ ] On desktop 1, move A to desktop 2 with Task View and stay on desktop 1: the gap closes at once. On desktop
+      2, A is at the end of the strip.
+- [ ] Move a window onto the current desktop with Task View: it joins the strip at once.
+- [ ] Delete a desktop: its windows join the neighbour desktop's strip.
+- [ ] Task View, "Show this window on all desktops": the window returns to its pre-Ribbon spot, the gap closes,
+      and it is never re-tiled while it's pinned. Run `--diag` while it's pinned and note its `desktop=` value.
+
+## 4. Docking and monitors
+- [ ] With [B, C] on the external monitor, unplug it. About 1 s later B and C are added on the laptop, and their
+      widths are unchanged. Plug it back in: they return in order, with the same widths.
+- [ ] Undock, move B yourself (Ctrl+Alt+N or drag), then re-dock: B stays where you put it.
+- [ ] Change resolution or scaling, move or auto-hide the taskbar, sleep and resume: the strip re-lays out about
+      1 s later.
+- [ ] Start docked, undock, then Quit: a window that started on the external monitor comes back centred on the
+      laptop.
+- [ ] Monitors side by side with more columns than fit: hidden columns at the shared edge are invisible on both
+      monitors, the outer edges keep a 12 px sliver, and clicking near the shared edge never activates a hidden
+      column.
+- [ ] Mixed scaling (e.g. a 150 % laptop next to a taller 100 % external), on either side: scrolling doesn't
+      rescale or flicker hidden windows. A slow app (VS Code, Slack, Teams) hidden for 5+ s never jumps into the
+      other monitor's strip.
+- [ ] No shadow or sliver shows at the bottom of a monitor while full-width columns are hidden, with the
+      taskbar shown or auto-hidden.
+- [ ] Win+Shift+→ on a visible column moves it to the other monitor's strip.
+
+## 5. Crash recovery
+- [ ] End RibbonWin in Task Manager while windows are scrolled off-screen, then start it again: the windows keep
+      their order, and Quit restores their original spots.
+- [ ] Hard kill with a column minimized, restart, un-minimize it, then Quit: it returns to its pre-Ribbon spot.
+- [ ] After a hard-kill restart, minimize and restore a recovered window: it rejoins the strip on its current
+      monitor and doesn't jump back to an old one.
+- [ ] Hard kill while undocked, restart, then dock: the external monitor's windows go back there.
+- [ ] Watch the time `state.json` was last modified: plain focus changes don't rewrite it, but reordering,
+      resizing or minimizing does.
+
+## 6. Start with Windows
+- [ ] Toggling the tray item adds or removes `RibbonWin.lnk` in your Startup folder. Sign out and back in with it
+      on: RibbonWin starts and tiles your windows.
+
+## Known limits
+- Admin (elevated) windows aren't managed unless RibbonWin itself runs as admin.
+- Full-width columns on the middle of three side-by-side monitors keep a 12 px sliver at the shared edge.
+- At 200 % scaling, a hidden full-width column can tie in distance between monitors and pick up the neighbour's
+  scaling.
+- With `gap` below 8, hidden full-width columns at a shared edge fall back to the sliver.

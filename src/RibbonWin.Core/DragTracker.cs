@@ -1,0 +1,16 @@
+namespace RibbonWin.Core;
+
+/// <summary>
+/// Tells user drags apart from our own moves. Only a user drag produces
+/// EVENT_SYSTEM_MOVESIZESTART; our SetWindowPos calls never do, so a
+/// MOVESIZEEND without a matching start is never counted as a user drag.
+/// </summary>
+public sealed class DragTracker
+{
+    private readonly HashSet<nint> _started = [];
+
+    public void OnMoveSizeStart(nint hwnd) => _started.Add(hwnd);
+
+    /// <summary>True only if a start was seen for this window; clears that window's state.</summary>
+    public bool OnMoveSizeEnd(nint hwnd) => _started.Remove(hwnd);
+}

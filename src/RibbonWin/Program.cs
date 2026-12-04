@@ -30,7 +30,8 @@ internal static class Program
         if (error is not null) Console.WriteLine($"Settings: {error} (using defaults)");
         var ignore = new IgnoreList(settings.Ignore);
 
-        using var desktops = new VirtualDesktops();
+        // --diag never subscribes to CurrentChanged, so this context's queue is never pumped or needed.
+        using var desktops = new VirtualDesktops(new WindowsFormsSynchronizationContext());
         var query = new WindowQuery(desktops);
 
         Console.WriteLine("== Monitors ==");

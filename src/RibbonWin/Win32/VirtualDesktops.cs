@@ -15,15 +15,18 @@ internal sealed class VirtualDesktops : IDisposable
     private static readonly Guid ManagerClsid = new("aa509086-5ca9-4c25-8f95-589d3c07b48a");
 
     private readonly IVirtualDesktopManager? _manager;
-    private readonly SynchronizationContext? _context = SynchronizationContext.Current;
+    private readonly SynchronizationContext _uiContext;
     private readonly ManualResetEvent _stop = new(false);
     private readonly Thread _watcher;
     private bool _disposed;
 
     public event Action? CurrentChanged;
 
-    public VirtualDesktops()
+    /// <param name="uiContext">The UI thread's context; <see cref="CurrentChanged"/> is always posted to it.</param>
+    public VirtualDesktops(SynchronizationContext uiContext)
     {
+        ArgumentNullException.ThrowIfNull(uiContext);
+        _uiContext = uiContext;
         try
         {
             _manager = (IVirtualDesktopManager?)Activator.CreateInstance(Type.GetTypeFromCLSID(ManagerClsid, throwOnError: true)!);
@@ -67,11 +70,12 @@ internal sealed class VirtualDesktops : IDisposable
         using var key = Registry.CurrentUser.OpenSubKey(KeyPath);
         if (key is null) return;
         using var changed = new AutoResetEvent(false);
-        // Registry only: the COM fallback must stay on the thread that created it.
-        var last = ReadRegistryCurrent();
+        Guid? last = null;
+        var first = true;
 
         while (true)
         {
+            // Arm before reading, so a switch between the read and the wait still signals the event.
             var hr = RegNotifyChangeKeyValue(key.Handle.DangerousGetHandle(), false, REG_NOTIFY_CHANGE_LAST_SET,
                 changed.SafeWaitHandle.DangerousGetHandle(), true);
             if (hr != 0)
@@ -79,12 +83,14 @@ internal sealed class VirtualDesktops : IDisposable
                 Log.Error($"RegNotifyChangeKeyValue failed ({hr}); desktop switches will not be detected.");
                 return;
             }
-            if (WaitHandle.WaitAny([_stop, changed]) == 0) return;
 
+            // Registry only: the COM fallback must stay on the thread that created it.
             var now = ReadRegistryCurrent();
-            if (now == last) continue;
+            if (!first && now != last) Raise();
+            first = false;
             last = now;
-            Raise();
+
+            if (WaitHandle.WaitAny([_stop, changed]) == 0) return;
         }
     }
 
@@ -102,11 +108,8 @@ internal sealed class VirtualDesktops : IDisposable
         return null;
     }
 
-    private void Raise()
-    {
-        if (_context is null) CurrentChanged?.Invoke();
-        else _context.Post(_ => CurrentChanged?.Invoke(), null);
-    }
+    /// <summary>Never invokes handlers on the watcher thread.</summary>
+    private void Raise() => _uiContext.Post(_ => CurrentChanged?.Invoke(), null);
 
     [ComImport]
     [Guid("a5cd92ff-29be-454c-8d04-d82879fb3f1b")]

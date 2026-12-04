@@ -15,8 +15,39 @@ internal static class AppInfo
     /// </summary>
     public const string ReportProblemUrl = "";
 
-    public static string DataDir { get; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RibbonWin");
+    private static readonly string AppData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+
+    /// <summary>%APPDATA%\RibbonWin, as the app sees it (packaged too: Windows redirects it, see <see cref="RealPath"/>).</summary>
+    public static string DataDir { get; } = Path.Combine(AppData, "RibbonWin");
+
+    /// <summary>Running from the MSIX package (the Store build).</summary>
+    public static bool IsPackaged { get; } = Toasts.IsPackaged();
+
+    /// <summary>
+    /// Packaged: the package's LocalCache\Roaming folder, where Windows puts what the app writes under %APPDATA%.
+    /// Null when unpackaged, or if Windows couldn't say.
+    /// </summary>
+    private static readonly Lazy<string?> RedirectedAppData = new(() =>
+    {
+        if (!IsPackaged) return null;
+        try
+        {
+            return Path.Combine(global::Windows.Storage.ApplicationData.Current.LocalCacheFolder.Path, "Roaming");
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException
+                                       or UnauthorizedAccessException)
+        {
+            Log.Error("Reading the package's LocalCache folder failed.", ex);
+            return null;
+        }
+    });
+
+    /// <summary>
+    /// The path another app (Notepad, File Explorer) must use for a file or folder under %APPDATA%\RibbonWin: the
+    /// same path unpackaged; packaged, the redirected copy (<see cref="DataPaths.Real"/>).
+    /// </summary>
+    public static string RealPath(string path) =>
+        DataPaths.Real(path, AppData, RedirectedAppData.Value, p => File.Exists(p) || Directory.Exists(p));
 
     /// <summary>"1.0.0" (the informational version without the source-revision suffix).</summary>
     public static string Version { get; } = ReadVersion();

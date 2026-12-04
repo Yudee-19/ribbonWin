@@ -132,17 +132,20 @@ internal sealed class TrayApp : ApplicationContext, IUiController
         ExitThread();
     }
 
+    /// <summary>The tour and Settings both change it here (<see cref="StartupRegistration"/>: packaged or not).</summary>
     public bool StartWithWindows
     {
-        get => StartupShortcut.IsEnabled();
+        get => StartupRegistration.IsEnabled();
         set
         {
             try
             {
-                StartupShortcut.Set(value);
+                // Windows may decide instead (Task Manager, policy): the notice says where.
+                if (StartupRegistration.Set(value) is { } notice) _notifier.Show(notice);
             }
             catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException
-                                           or InvalidOperationException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+                                           or InvalidOperationException or TimeoutException
+                                           or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
             {
                 Log.Error("Changing Start with Windows failed.", ex);
                 _notifier.Show(Notices.StartWithWindowsFailed(ex.Message));
@@ -152,15 +155,18 @@ internal sealed class TrayApp : ApplicationContext, IUiController
 
     public void OpenSettingsFile()
     {
+        // Packaged, Notepad can't see the app's redirected %APPDATA%: open the file where Windows really keeps it.
+        string path = _settingsPath;
         try
         {
             if (!File.Exists(_settingsPath)) SettingsStore.Load(_settingsPath, _settings); // writes the defaults
-            Process.Start(new ProcessStartInfo(_settingsPath) { UseShellExecute = true })?.Dispose();
+            path = AppInfo.RealPath(_settingsPath);
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose();
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
         {
-            Log.Error($"Opening {_settingsPath} failed.", ex);
-            _notifier.Show(Notices.SettingsFileDidNotOpen(_settingsPath));
+            Log.Error($"Opening {path} failed.", ex);
+            _notifier.Show(Notices.SettingsFileDidNotOpen(path));
         }
     }
 
@@ -187,7 +193,8 @@ internal sealed class TrayApp : ApplicationContext, IUiController
         {
             saved = false;
             Log.Error($"Saving {_settingsPath} failed.", ex);
-            if (!_notSavedNotified) _notifier.Show(Notices.SettingsNotSaved(Path.GetDirectoryName(_settingsPath) ?? _settingsPath));
+            if (!_notSavedNotified)
+                _notifier.Show(Notices.SettingsNotSaved(AppInfo.RealPath(Path.GetDirectoryName(_settingsPath) ?? _settingsPath)));
             _notSavedNotified = true;
         }
         // Settings shows taken shortcuts on its Shortcuts page, so no notification here.

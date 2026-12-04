@@ -5,3 +5,4 @@ dist/
 *.user
 .vs/
 dist-debug/
+dist-msix/

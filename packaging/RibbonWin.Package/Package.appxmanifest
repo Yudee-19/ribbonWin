@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  RibbonWin's MSIX manifest. Built by publish-msix.ps1 (single-project MSIX, see RibbonWin.Package.props).
+  Identity Name/Publisher/Version, the display names and the description are written at build time from
+  AppIdentity.props: change them there, not here.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap desktop rescap">
+
+  <Identity Name="from-AppIdentity.props" Publisher="CN=from-AppIdentity.props" Version="0.0.0.0" ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>from AppIdentity.props</DisplayName>
+    <PublisherDisplayName>from AppIdentity.props</PublisherDisplayName>
+    <Logo>Images\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <!-- Windows 11 22H2 and later (design decision 3). -->
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22621.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="RibbonWin" Executable="$targetnametoken$.exe" EntryPoint="$targetentrypoint$">
+      <!-- The tiles can't follow the live accent like the tray icon: the glyph is drawn in Windows' default blue. -->
+      <uap:VisualElements
+        DisplayName="from AppIdentity.props"
+        Description="from AppIdentity.props"
+        BackgroundColor="transparent"
+        Square150x150Logo="Images\Square150x150Logo.png"
+        Square44x44Logo="Images\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Images\Wide310x150Logo.png" />
+        <uap:SplashScreen Image="Images\SplashScreen.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <!-- Start with Windows. Off until the welcome tour or Settings turns it on (App/StartupRegistration.cs). -->
+        <desktop:Extension Category="windows.startupTask" Executable="RibbonWin.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="RibbonWinStartup" Enabled="false" DisplayName="RibbonWin" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <!-- A desktop (Win32) app: hooks, hotkeys and moving other apps' windows. -->
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

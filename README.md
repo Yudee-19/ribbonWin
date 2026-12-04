@@ -8,33 +8,49 @@ back to where they were. If RibbonWin hits an unhandled error, it restores them 
 kill, the next start re-tiles them from `state.json` and the next Quit or Pause puts them back where they
 originally were.
 
-**New here?** [docs/GUIDE.md](docs/GUIDE.md) walks through every feature with commands and what you should see.
+Everything is set from RibbonWin's own windows: a welcome tour on the first run, a tray flyout (click the
+icon) and a Settings window. Nobody needs to edit a file.
 
-## Requirements
+**New here?** [docs/GUIDE.md](docs/GUIDE.md) walks through every feature and what you should see.
 
-- Windows 11
-- .NET 10 Desktop Runtime (the published exe is framework-dependent). Building needs the .NET 10 SDK.
+## Install
 
-## Build and run
+- **Microsoft Store** (once it's listed): install RibbonWin and start it from the Start menu. Updates come from the
+  Store. Windows 11 22H2 or later.
+- **A test package:** `publish-msix.ps1 -TestSign` (below) makes a signed `.msix` and its test certificate; the
+  [guide](docs/GUIDE.md#2-install) says how to install them on a test PC.
+
+## Build and run from source
+
+Building needs the .NET 10 SDK only (no Windows SDK or Visual Studio).
 
 ```powershell
-./publish.ps1          # builds dist\RibbonWin.exe (single file, win-x64)
-dist\RibbonWin.exe     # starts the tiler; look for the tray icon
+./publish.ps1           # dist\RibbonWin.exe: unpackaged, single file, win-x64; needs the .NET 10 Desktop Runtime
+dist\RibbonWin.exe      # starts the tiler; look for the tray icon
+./publish-msix.ps1      # dist-msix\...\RibbonWin_<version>_x64.msix: self-contained, unsigned, for Partner Center
+./publish-msix.ps1 -TestSign   # also a copy signed with a self-signed test certificate (kept outside the repo)
 ```
 
-Tests: `dotnet test RibbonWin.slnx`. Only one instance runs at a time; a second launch shows a tray
-notification and exits.
+The MSIX is a single-project MSIX build of `src/RibbonWin` (`packaging/RibbonWin.Package`: manifest, logos and the
+MSBuild settings; the packaging tools come from NuGet). Before submitting to the Store, put the Partner Center
+identity (package name, publisher, display names) and the version in
+`packaging/RibbonWin.Package/AppIdentity.props`, the one place they live. The logos are rendered from the strip
+glyph by `packaging/RibbonWin.Package/make-logos.ps1` (Windows' default blue: Store and Start tiles can't follow the
+live accent the way the tray icon does).
+
+Tests: `dotnet test tests/RibbonWin.Core.Tests`. Only one instance runs at a time; a second launch opens the
+running instance's Settings window.
 
 ## Shortcuts (defaults)
 
 | Keys | Action |
 |---|---|
 | Ctrl+Alt+Left / Right | Focus the previous / next column (scrolls the strip; entering a stack focuses the window last focused in it) |
-| Ctrl+Alt+Up / Down | Focus the window above / below in the same stack |
+| Ctrl+Alt+Shift+Up / Down | Focus the window above / below in the same stack |
 | Ctrl+Alt+Shift+Left / Right | Move the focused column (the whole stack) left / right |
 | Ctrl+Alt+R | Cycle the focused column's width through `widthSteps` (the whole stack) |
-| Ctrl+Alt+S | Stack the focused window into the column on its left (it joins the bottom) |
-| Ctrl+Alt+Shift+S | Unstack the focused window: it becomes its own column right of the stack |
+| Ctrl+Alt+K | Stack the focused window into the column on its left (it joins the bottom) |
+| Ctrl+Alt+Shift+K | Unstack the focused window: it becomes its own column right of the stack |
 | Ctrl+Alt+N | Send the focused window to the next monitor (out of its stack, as its own column) |
 | Ctrl+Alt+P | Pause / resume tiling |
 
@@ -61,14 +77,14 @@ back exactly as it was (order, widths, stacks and scroll are never changed by a 
 `[` and `]` are the keys right of P on a US keyboard (by position, whatever your layout prints on them).
 
 - **Which monitor:** the focused window's strip if RibbonWin manages it, otherwise the strip under the mouse pointer.
-  The tray **Layouts** menu acts on the monitor the pointer was on when you opened the menu.
+  The tray flyout's layouts act on the monitor whose taskbar you opened it from.
 - **Which windows:** the focused window takes cell 1, then the most recently used windows of that strip, one per
   cell. Minimized, maximized and hung windows are skipped. With fewer windows than cells it uses the shape that fits:
   1 → full screen, 2 → 2 across, 3 → stack left, 4 → 4 grid, 5 → 5 grid. A stacked window can be taken on its own;
   its stack is intact after back to the strip.
 - **The other windows** of that strip wait out of view in one spot (past a monitor edge shared with another
   monitor, or a 12 px sliver at the left edge).
-- **While a layout is on:** Ctrl+Alt+↑/↓ move between cells. Closing or minimizing a cell window leaves its cell
+- **While a layout is on:** Ctrl+Alt+Shift+↑/↓ move between cells. Closing or minimizing a cell window leaves its cell
   empty, and focus goes to another cell window; when no cell window is left, the layout ends. Snapping (Win+←/→),
   dragging or resizing a cell window by its border takes it out of its cell and leaves it where you put it.
   Maximize works as usual. Ctrl+Alt+N sends the window to the other monitor's strip as usual; a window arriving
@@ -76,14 +92,14 @@ back exactly as it was (order, widths, stacks and scroll are never changed by a 
   Applying another layout replaces it.
 - **It ends (back to the strip) when:** you press Ctrl+Alt+Shift+Backspace or pick "Back to the strip"; you click
   or Alt+Tab to a waiting window (the strip scrolls to it); a new window opens on that monitor; a strip shortcut
-  (Ctrl+Alt+←/→, Ctrl+Alt+Shift+←/→, Ctrl+Alt+R, Ctrl+Alt+S, Ctrl+Alt+Shift+S) or a three-finger slide / Alt+wheel
+  (Ctrl+Alt+←/→, Ctrl+Alt+Shift+←/→, Ctrl+Alt+R, Ctrl+Alt+K, Ctrl+Alt+Shift+K) or a three-finger slide / Alt+wheel
   acts on that strip (it switches back first, then acts); or you switch desktops, a monitor is added or removed,
   or you pause or quit. Layouts are not kept across a restart.
 
 Each monitor can have its own layout at the same time.
 
-If another app already owns a shortcut, RibbonWin shows a tray notification naming the conflict and
-keeps running.
+If another app already owns a shortcut, RibbonWin shows a notification naming the conflict (Settings › Shortcuts
+marks it too) and keeps running.
 
 ## Touchpad gestures
 
@@ -112,10 +128,14 @@ on that window.
 
 ## Settings
 
-Files live in `%APPDATA%\RibbonWin`:
+Everything below is on the Settings window's pages (Strip, Gestures, Shortcuts, Layouts, Apps, Help and about);
+changes apply at once. Under the hood, files live in `%APPDATA%\RibbonWin`. The Store build uses the same path, but
+Windows redirects it to `%LOCALAPPDATA%\Packages\<package>\LocalCache\Roaming\RibbonWin` (removed on uninstall);
+Settings › Help › Settings file › Open opens the real file either way:
 
 - `settings.json`: created with defaults on first run
 - `state.json`: crash-recovery state, deleted after a clean restore
+- `ui-state.json`: whether the welcome tour was seen (Reset all settings leaves it alone)
 - `log.txt`: log for debugging misbehaving apps (rolls over to `log.old.txt` at 1 MB)
 
 | Key | Default | Meaning |
@@ -134,20 +154,26 @@ Hotkey actions: `focusLeft`, `focusRight`, `focusUp`, `focusDown`, `moveLeft`, `
 `layoutStackRight`, `layoutFour`, `layoutFive`, `layoutSix`, `layoutBack`. A combo needs at least one modifier
 (Ctrl, Alt, Shift, Win) and one key (A-Z, 0-9, F1-F24, the arrow keys, `[`, `]` or `Backspace`). Hotkeys you leave out keep their defaults.
 
-Use "Reload settings" in the tray menu after editing. Invalid settings keep the previous ones and show
-a tray notification with the error.
+After editing the file, use Settings › Help › Settings file › Reload. Invalid settings keep the previous ones and
+show a notification with the error.
 
-## Tray menu
+## Tray
 
-Layouts (the 7 layouts and Back to the strip, each with a small picture and its shortcut), Pause / Resume,
-Reload settings, Open settings file, Start with Windows (checkbox; adds or removes a
-Startup-folder shortcut), Quit.
+Click the icon for the flyout: status, the Tiling on / Paused switch, the 7 layouts as pictures (with their
+shortcuts) and Back to the strip, Settings, Help and Quit. Right-click for Settings, Pause / Resume and Quit.
+
+**Start with Windows** (Settings › Strip, and the tour's last step): the Store build uses its MSIX startup task,
+listed in Task Manager › Startup apps (if you turn it off there, only you can turn it back on there; Settings says
+so). Built from source, it adds or removes a shortcut in your Startup folder.
 
 ## Diagnostics
 
 ```powershell
 Start-Process dist\RibbonWin.exe -ArgumentList '--diag' -RedirectStandardOutput diag.txt -Wait
 ```
+
+For the Store build, use Settings › Help › Copy diagnostic info (window titles are left out). `--preview-ui` opens
+the flyout, Settings or the tour against a fake tiler, moving nothing.
 
 `--diag` prints the monitors, the current virtual desktop and every visible top-level window with
 whether RibbonWin would manage it, then exits without touching any window. From a console it prints to
@@ -197,4 +223,4 @@ fingers are down. It moves no windows and sends no keys.
   8 px; at 200 % scaling a full-width parked column can sit about as close to the neighbor as to its own
   monitor.
 - Fixed-size windows, dialogs, tool windows and full-screen windows are left alone.
-- No tabs, no chain mode, no four-finger or pinch gestures, and no settings window yet.
+- No tabs, no chain mode, no four-finger or pinch gestures.

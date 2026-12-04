@@ -67,6 +67,16 @@ public static class Notices
     public static Notice StartWithWindowsFailed(string reason) =>
         new("Start with Windows didn't change", $"{Sentence(reason)} Try again in Settings.");
 
+    /// <summary>Packaged: the user turned RibbonWin off in Task Manager › Startup apps; Windows lets only them undo it.</summary>
+    public static Notice StartWithWindowsOffInTaskManager { get; } = new("Start with Windows is off in Task Manager",
+        "Only you can turn it back on there: open Task Manager › Startup apps, select RibbonWin and choose Enable.");
+
+    /// <param name="on">What the policy holds it at.</param>
+    public static Notice StartWithWindowsSetByPolicy(bool on) => new("Start with Windows is set by your organization",
+        on
+            ? "Your organization's policy starts RibbonWin with Windows, so it can't be turned off here."
+            : "Your organization's policy doesn't let RibbonWin start with Windows, so it can't be turned on here.");
+
     private static HotkeyAction? Action(string name) =>
         Enum.TryParse<HotkeyAction>(name, ignoreCase: true, out var a) && Enum.IsDefined(a) ? a : null;
 

@@ -27,7 +27,7 @@ internal sealed class Notifier : INotifier
         _fallback = fallback;
         try
         {
-            if (Toasts.IsPackaged())
+            if (AppInfo.IsPackaged)
                 _aumid = null;
             else
             {

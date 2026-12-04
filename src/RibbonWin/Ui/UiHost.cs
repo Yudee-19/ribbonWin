@@ -139,7 +139,7 @@ internal sealed class UiHost : IDisposable
     /// </summary>
     public string? StartToastIcon(string dataDir)
     {
-        if (Toasts.IsPackaged()) return null;
+        if (AppInfo.IsPackaged) return null;
         _toastIconPath = WriteToastIcon(dataDir);
         if (_toastIconPath is not null) Theme.Changed += RewriteToastIcon;
         return _toastIconPath;

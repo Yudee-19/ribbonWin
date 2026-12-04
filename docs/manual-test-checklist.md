@@ -3,8 +3,10 @@
 The tiler has never been run by the people who built it. Running it rearranges your real windows. Work
 through this list on your own machine. Tray **Quit** puts every window back where it started.
 
-Logs are in `%APPDATA%\RibbonWin\log.txt`. `RibbonWin.exe --diag` shows what RibbonWin sees without moving
-anything.
+Logs are in `%APPDATA%\RibbonWin\log.txt` (packaged: `%LOCALAPPDATA%\Packages\*RibbonWin*\LocalCache\Roaming\RibbonWin`,
+see [GUIDE.md section 8](GUIDE.md#8-where-ribbonwin-keeps-its-files)). `RibbonWin.exe --diag` shows what RibbonWin
+sees without moving anything. Shortcuts below are the defaults (stack Ctrl+Alt+K, unstack Ctrl+Alt+Shift+K, focus
+up/down Ctrl+Alt+Shift+↑/↓); where an older item names Ctrl+Alt+S / Ctrl+Alt+↑/↓, use those.
 
 ## 1. Basics (one monitor, one desktop)
 - [ ] Start `RibbonWin.exe` and open 3 resizable apps. They form a strip of half-width columns with 8 px gaps,
@@ -24,9 +26,9 @@ anything.
 - [ ] Minimize two or three columns, restore them in a different order: each lands back in its own slot.
 - [ ] Click a sliver, or Alt+Tab to an off-screen window: the strip scrolls to it.
 - [ ] Ctrl+Alt+P or tray Pause: every window returns to its original spot. Resume re-tiles them.
-- [ ] A typo in `settings.json`, then tray Reload settings: a balloon names the error and the old hotkeys still
-      work. A hotkey that is already taken: a balloon names the conflict.
-- [ ] Launch RibbonWin a second time: a balloon says it's already running.
+- [ ] A typo in `settings.json`, then Settings › Help › Settings file › Reload: a notification names the error and
+      the old hotkeys still work. A hotkey that is already taken: a notification names the conflict.
+- [ ] Launch RibbonWin a second time: the running instance opens its Settings window; no second tray icon.
 - [ ] Tray Quit: every window is back where it started, `state.json` is gone, and the tray icon disappears.
 
 ## 2. Maximized windows, focus, and hung apps
@@ -79,9 +81,9 @@ anything.
 - [ ] Watch the time `state.json` was last modified: plain focus changes don't rewrite it, but reordering,
       resizing or minimizing does.
 
-## 6. Start with Windows
-- [ ] Toggling the tray item adds or removes `RibbonWin.lnk` in your Startup folder. Sign out and back in with it
-      on: RibbonWin starts and tiles your windows.
+## 6. Start with Windows (built from source)
+- [ ] Toggling Settings › Strip › Start with Windows adds or removes `RibbonWin.lnk` in your Startup folder. Sign
+      out and back in with it on: RibbonWin starts and tiles your windows. (Packaged: section 10.)
 
 ## 7. Gestures
 Before you start, run `RibbonWin.exe --diag-gestures` and check it lists your touchpad. Open 4–5 half-width
@@ -207,10 +209,8 @@ layout start / end logs one line with the shape, the window count and the reason
 - [ ] No cell windows left: in 2 across, close both cell windows (or minimize both, then restore one): the layout
       ends and the strip comes back, never an empty screen with everything parked. Close a cell window right as
       Windows activates a waiting window (e.g. Alt+F4 quickly): the layout stays and the other cell is focused.
-- [ ] Tray menu: right-click the tray icon → Layouts: the 7 shapes with pictures and Back to the strip, each with
-      its shortcut text (edit a layout hotkey in settings.json and Reload settings: the text follows; a hotkey that
-      could not be registered shows no text). Picking one acts on the monitor the pointer was on when the menu
-      opened. While paused, Layouts is greyed out.
+- [ ] Tray flyout: click the tray icon: the 7 layout pictures and Back to the strip (section 10 covers them in
+      detail). Picking one acts on the monitor the flyout opened on.
 - [ ] Two monitors: a 4 grid on one monitor and 2 across on the other at the same time; back to the strip on one
       leaves the other's layout on. Clicking a window on the other monitor doesn't end this one's layout. Waiting
       windows at the shared edge are never visible on the other monitor.
@@ -219,6 +219,81 @@ layout start / end logs one line with the shape, the window count and the reason
       sleep / resume with the same monitors keep the layout on.
 - [ ] Pause and Quit: with a layout on, Pause: every window goes back to its original place (from before
       RibbonWin). Resume: plain strips, no layout. With a layout on, Quit: same restore.
+
+## 10. Settings, tour and tray
+Run the built-from-source exe for most of this; the last group needs the package from `publish-msix.ps1 -TestSign`
+installed on a test PC (see [GUIDE.md section 2](GUIDE.md#2-install)). `RibbonWin.exe --preview-ui` shows the same
+windows without the tiler.
+
+**Theme and accent**
+- [ ] Windows Settings › Personalization › Colors: change the accent color while the flyout and Settings are open.
+      Within a second the tray icon, the flyout, Settings' switches and selection, and the preview take the new
+      accent; nothing needs a restart.
+- [ ] Switch Windows between light and dark mode: the flyout, Settings and the tour follow; the tray icon stays
+      readable on the taskbar (light or dark taskbar). Paused, the icon is grey.
+
+**Shortcuts (Settings › Shortcuts)**
+- [ ] Click a shortcut, press Ctrl+Alt+J: it is saved and works at once (tiling keys reach the Settings window
+      while recording; nothing moves). Esc while recording cancels and keeps the old one.
+- [ ] Press keys another action uses (e.g. Ctrl+Alt+R for focus left): refused right away, the row names the other
+      action and keeps listening. A key without a modifier, or Win+L-style keys Windows keeps: refused the same way.
+- [ ] Clash warning: pick Ctrl+Alt+Up for focus up: it is saved, with a warning naming VS Code.
+- [ ] Windows refusal: start an app that registers a global hotkey (or a second tool holding Ctrl+Alt+F9), then
+      record that key: the row says it's taken and the previous shortcut is back and still works.
+- [ ] Reset all to defaults: every shortcut returns to the README defaults, and they work.
+
+**Apps (Settings › Apps)**
+- [ ] Turn a running desktop app (e.g. Notepad) off: its windows leave the strip and stay where they are; the
+      strip closes the gap. Turn it on: they join the strip again.
+- [ ] A Store app (e.g. Calculator or Windows Settings, `ApplicationFrameHost`): it is listed under its own name
+      and icon; turning it off and on works like a desktop app.
+- [ ] A tray app with a window (e.g. Teams, Discord, Spotify): listed while its window is open; turned off, it
+      stays listed as "Not running" after you close it to the tray, and stays off when it reopens.
+- [ ] An admin window (Task Manager run as administrator) is listed under the ones that can't be tiled, with the
+      reason. RibbonWin itself is never listed.
+
+**Layouts from Settings and the flyout**
+- [ ] Settings › Layouts: click the 4 grid: it applies to the monitor Settings is on; Back to the strip restores.
+- [ ] Flyout: click each layout picture in turn, then Back to the strip: same results as the shortcuts in
+      section 9. With two monitors, the flyout on each taskbar acts on its own monitor. While paused, the layouts
+      are unavailable.
+- [ ] Change a layout's shortcut in Settings: the flyout's tooltip / label shows the new keys.
+
+**Help (Settings › Help and about)**
+- [ ] The version line reads "Version 1.0.0 · Updates come from the Microsoft Store".
+- [ ] Put all windows back: every window returns, tiling is paused, and the message names the resume shortcut.
+- [ ] Copy diagnostic info, paste into Notepad: monitors, touchpad, settings, version, log lines; no window titles.
+- [ ] Report a problem is hidden while the build has no report URL (`AppInfo.ReportProblemUrl` empty).
+- [ ] Settings file › Open opens `settings.json` in your editor (packaged: the file under the package's
+      `LocalCache\Roaming\RibbonWin`, and edits there take effect with Reload). Edit the gap, Reload: it applies.
+- [ ] Reset all settings › Reset everything: the defaults are back; the tour doesn't reopen on the next start.
+
+**Welcome tour**
+- [ ] First run (no `ui-state.json`): RibbonWin tiles, then the tour opens. Back/Next work, Step 2 shows your current
+      shortcuts, Step 3 matches the touchpad state (ready / swipes on with the Open touchpad settings button / no
+      touchpad with Skip). Start tiling closes it with a "RibbonWin is on" notification; Start with Windows is on.
+- [ ] Start paused: delete `ui-state.json`, start, and on Step 4 turn off "Tile the windows that are open now":
+      Start tiling puts every window back, RibbonWin is paused, and the notification says how to resume.
+- [ ] Reopen: Settings › Help › Show the welcome tour again: it opens at step 1; closing it with X changes nothing.
+      The tour never opens by itself again once seen (closing it early counts as seen).
+
+**Tray and second launch**
+- [ ] Click the tray icon: the flyout rises above it, shows the status and the window count, and closes on Esc or a
+      click elsewhere. Double-clicking the icon doesn't open and close it at once. Right-click: Settings, Pause
+      (Resume while paused), Quit.
+- [ ] With RibbonWin running, start it again (Start menu or the exe): its Settings window opens (or comes to the
+      front if open); no second instance, no "already running" message.
+
+**Start with Windows, packaged** (test-signed MSIX installed; never on the owner's main desktop)
+- [ ] Fresh install, finish the tour with Start with Windows on: Task Manager › Startup apps lists RibbonWin as
+      Enabled. Sign out and in: RibbonWin starts and tiles, with no second instance and no Settings window.
+- [ ] Settings › Strip › Start with Windows off: Task Manager shows Disabled; on again: Enabled.
+- [ ] Disable RibbonWin in Task Manager › Startup apps, then turn the switch on in Settings: a notification says
+      it's off in Task Manager and how to turn it on there; the switch goes back to off. Enable it in Task Manager:
+      the switch shows on when Settings reopens.
+- [ ] `log.txt` and `settings.json` are under `%LOCALAPPDATA%\Packages\*RibbonWin*\LocalCache\Roaming\RibbonWin`,
+      not in `%APPDATA%\RibbonWin`. Notifications show RibbonWin's name and the package's icon. Uninstalling
+      removes that folder and the Startup apps entry.
 
 ## Known limits
 - Admin (elevated) windows aren't managed unless RibbonWin itself runs as admin.

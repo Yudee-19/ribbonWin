@@ -1,0 +1,23 @@
+<Project>
+  <!--
+    The one place for the app's name, publisher and version. RibbonWin.csproj imports it (assembly version, product),
+    and the MSIX build writes it into the package manifest.
+
+    BEFORE SUBMITTING TO THE STORE, replace the placeholders with the values Partner Center shows under
+    Product management › Product identity:
+      AppIdentityName          = Package/Identity/Name                 (e.g. 12345Publisher.RibbonWin)
+      AppIdentityPublisher     = Package/Identity/Publisher            (e.g. CN=1A2B3C4D-...)
+      AppPublisherDisplayName  = Package/Properties/PublisherDisplayName
+      AppDisplayName           = the reserved app name
+    Values are plain text; the build escapes them for XML.
+  -->
+  <PropertyGroup>
+    <AppIdentityName>RibbonWin</AppIdentityName>
+    <AppIdentityPublisher>CN=RibbonWin Dev</AppIdentityPublisher>
+    <AppDisplayName>RibbonWin</AppDisplayName>
+    <AppPublisherDisplayName>RibbonWin</AppPublisherDisplayName>
+    <AppDescription>Scrolling-strip window manager for Windows 11.</AppDescription>
+    <!-- Major.Minor.Build. The package version is this with .0 appended (the Store requires the last part to be 0). -->
+    <AppVersion>1.0.0</AppVersion>
+  </PropertyGroup>
+</Project>

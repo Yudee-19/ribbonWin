@@ -1,11 +1,13 @@
 # RibbonWin — hands-on guide
 
-A walk-through for trying every RibbonWin feature yourself, from a fresh checkout to the edge cases. Each
-section lists what to do and what you should see. For the full reference (every setting and rule), see the
-[README](../README.md). For a longer tick-box list, see [manual-test-checklist.md](manual-test-checklist.md).
+A walk-through for trying every RibbonWin feature yourself. Everything is done from RibbonWin's own windows: the
+welcome tour, the tray flyout and Settings. You never need to edit a file. Each section lists what to do and what
+you should see. For the full reference (every setting and rule), see the [README](../README.md). For a longer
+tick-box list, see [manual-test-checklist.md](manual-test-checklist.md). Building from source and the
+command-line tools are in the [appendix](#appendix-a-build-and-run-from-source).
 
-**Your safety net:** tray icon → **Quit** puts every window back where it was before RibbonWin started.
-Use it whenever something looks wrong.
+**Your safety net:** click the tray icon → **Quit**, or **Settings › Help › Put all windows back**. Every window
+goes back to where it was before RibbonWin started. Use it whenever something looks wrong.
 
 ---
 
@@ -26,101 +28,85 @@ Use it whenever something looks wrong.
 
 ---
 
-## 2. One-time setup
+## 2. Install
 
-### What you need
-- Windows 11.
-- The .NET 10 SDK, to build. Check with:
-  ```bash
-  "/c/Program Files/dotnet/dotnet.exe" --list-sdks
-  ```
-  If it's missing, install it:
-  ```powershell
-  winget install --id Microsoft.DotNet.SDK.10 -e
-  ```
+You need Windows 11 (22H2 or later).
 
-### Turn off Windows' own three-finger swipes
-RibbonWin can only use the three-finger swipes if Windows isn't using them. Go to **Settings → Bluetooth &
-devices → Touchpad → Three-finger gestures → Swipes: Nothing**.
+- **From the Microsoft Store:** install RibbonWin and start it from the Start menu. Updates come from the Store.
+- **A test package (.msix)** someone built for you with `publish-msix.ps1 -TestSign`: once per PC, import the
+  `RibbonWin-TestSign.cer` that came with it into **Local Machine › Trusted People** (double-click it › Install
+  Certificate › Local Machine › Place all certificates in: Trusted People). Then double-click the
+  `..._TestSigned.msix` and choose Install.
+- **From source:** see [Appendix A](#appendix-a-build-and-run-from-source).
 
-### Which terminal?
-The commands below are for **Git Bash**. Each one also has a **PowerShell** version where the syntax
-differs. If a command fails with `syntax error near unexpected token`, you pasted a PowerShell command into
-Git Bash, or the other way round.
+Uninstall a Store or test package from **Windows Settings › Apps › Installed apps › RibbonWin**. That also removes
+its settings and log (see [section 8](#8-where-ribbonwin-keeps-its-files)).
 
 ---
 
-## 3. Build, start, stop
+## 3. First run: the welcome tour
 
-### Run the tests (optional, about 5 s)
-```bash
-cd /d/Projects/kajkarma/meetribbon && "/c/Program Files/dotnet/dotnet.exe" test tests/RibbonWin.Core.Tests
-```
-Expected: `Passed! - Failed: 0`.
+The first time RibbonWin starts, it tiles your windows and opens **Welcome to RibbonWin**, four steps:
 
-### Build the app
-```bash
-cd /d/Projects/kajkarma/meetribbon && "/c/Program Files/dotnet/dotnet.exe" publish src/RibbonWin -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o dist
-```
-PowerShell: `cd D:\Projects\kajkarma\meetribbon; .\publish.ps1`
+| Step | What it shows |
+|---|---|
+| 1. Your windows, side by side | What the strip is |
+| 2. A few keys do most of it | Your current shortcuts for next window, resize, the 4 grid and pause |
+| 3. Slide with three fingers | Whether the swipes are ready. If Windows' own three-finger swipes are on, it says so and has a button that opens the touchpad settings: set **Three-finger gestures › Swipes** to **Nothing**, and the box turns ready. Without a touchpad the button says **Skip** |
+| 4. All set | Two switches: **Start with Windows** (on) and **Tile the windows that are open now** (on). **Start tiling** finishes |
 
-> If the build fails with "file is being used by another process", RibbonWin is still running. Quit it
-> from the tray first.
-
-### Start it
-```bash
-/d/Projects/kajkarma/meetribbon/dist/RibbonWin.exe &
-```
-PowerShell: `& D:\Projects\kajkarma\meetribbon\dist\RibbonWin.exe`
-
-Look for the **three-bar icon** at the bottom right of the taskbar. If you don't see it, click the **^**.
-
-### Stop it
-- **Normal stop:** tray icon → **Quit**. Every window goes back to where it was.
-- **If the tray isn't reachable** (hard stop):
-  ```bash
-  taskkill //IM RibbonWin.exe //F
-  ```
-  After a hard stop, windows stay where RibbonWin last put them. Start RibbonWin again and Quit it from the
-  tray to put them back.
-
-### Is it running?
-```bash
-tasklist | grep -i ribbonwin
-```
+- With **Tile the windows that are open now** off, RibbonWin starts **paused**: your windows stay where they are
+  until you resume from the tray (or Ctrl+Alt+P).
+- Closing the tour also counts as seen; it doesn't open again. Reopen it from **Settings › Help › Show the welcome
+  tour again**.
+- Starting RibbonWin again while it runs opens its **Settings** window instead of a second copy.
 
 ---
 
-## 4. Diagnostics (read-only, never moves anything)
+## 4. The tray
 
-### What RibbonWin sees: monitors, desktop, which windows it would tile
-```bash
-cd /d/Projects/kajkarma/meetribbon && powershell -Command "Start-Process -Wait -NoNewWindow -FilePath 'dist\RibbonWin.exe' -ArgumentList '--diag' -RedirectStandardOutput \"\$env:TEMP\ribbon-diag.txt\"" ; cat "$TEMP/ribbon-diag.txt"
-```
-Every window is listed with `manageable=True/False`. Use this when a window isn't being tiled.
+RibbonWin lives in the notification area, next to the clock: the **three-bar icon**, in your Windows accent color
+(grey while paused). If you don't see it, click the **^**. Hovering it shows how many windows are tiled.
 
-### Touchpad check: 15 seconds; swipe while it runs
-```bash
-cd /d/Projects/kajkarma/meetribbon && powershell -Command "Start-Process -Wait -NoNewWindow -FilePath 'dist\RibbonWin.exe' -ArgumentList '--diag-gestures' -RedirectStandardOutput \"\$env:TEMP\ribbon-gestures.txt\"" ; cat "$TEMP/ribbon-gestures.txt"
-```
-Expected:
-- your touchpad is listed;
-- `Windows' own three-finger swipes: off`;
-- as you swipe: `SlideStarted`, `SlideMoved`, `SlideEnded`, `SwipedUp`, `SwipedDown`, and a `frames/s` line.
+- **Click** the icon: the **flyout** opens above it, with
+  - the status and a big **Tiling on / Paused** switch;
+  - the 7 **layouts** as pictures (each acts on the monitor the flyout opened on) and **Back to the strip**;
+  - **Settings**, **Help** (Settings › Help), and **Quit**.
+  It closes when you click elsewhere or press Esc.
+- **Right-click** the icon: a short menu with **Settings**, **Pause / Resume** and **Quit**.
 
-### Watch the log live (in a second terminal)
-```bash
-tail -f "$APPDATA/RibbonWin/log.txt"
-```
-RibbonWin logs every layout start and end with its reason, plus anything unusual.
+Notifications (a shortcut taken by another app, Windows' swipes on, a setting that couldn't be saved) appear as
+Windows notifications from RibbonWin.
 
 ---
 
-## 5. Feature tour
+## 5. Settings
+
+Open it from the flyout, the right-click menu, or by starting RibbonWin again. Every change applies at once;
+there is no Save button.
+
+| Page | What's there |
+|---|---|
+| **Strip** | A live preview, the gap between windows, the new-window width, the widths the resize shortcut steps through, and **Start with Windows** |
+| **Gestures** | Three-finger gestures on/off (with the touchpad check), the slide distance with a **Try it** area you can drag with the mouse, and **Alt + mouse wheel slides the strip** |
+| **Shortcuts** | Every action with its shortcut. Click one, press the new keys (Esc cancels). Keys another action uses, or that Windows keeps for itself, are refused right away; keys a well-known app uses (VS Code, JetBrains) are allowed with a warning; keys Windows refuses because another app holds them go back to the previous shortcut, which keeps working. **Reset all to defaults** at the bottom |
+| **Layouts** | The 7 layouts; click one to try it on your screen |
+| **Apps** | The apps with open windows. Turn an app off to keep it out of the strip (it stays where you put it); apps that can't be tiled (admin windows, fixed-size windows) say why |
+| **Help and about** | Version, **Put all windows back**, **Copy diagnostic info** (no window titles), **Report a problem** (when the build has a report page), **Show the welcome tour again**, **Reset all settings**, and under Advanced the **Settings file** (Open, Reload) |
+
+**Start with Windows:**
+- From the Store or a test package, Windows lists RibbonWin under **Task Manager › Startup apps**. If you turn it
+  off there, only you can turn it back on there: switching it on in Settings shows a notification saying so. Your
+  organization's policy may also decide it; then Settings says that instead.
+- Built from source, it's a `RibbonWin.lnk` shortcut in your Startup folder (`shell:startup`).
+
+---
+
+## 6. Feature tour
 
 Start RibbonWin and open **4–5 ordinary app windows**, for example Chrome, File Explorer, Notepad and VS Code.
 
-### 5.1 The strip
+### 6.1 The strip
 | Do | You should see |
 |---|---|
 | Open the apps one by one | They line up side by side at half width, with 8 px gaps |
@@ -133,37 +119,40 @@ Start RibbonWin and open **4–5 ordinary app windows**, for example Chrome, Fil
 | Maximize a window, then restore it | It fills the screen, then returns to its slot |
 | Minimize a window, then restore it from the taskbar | The gap closes, then it comes back to its old slot |
 | Close the focused window | Its neighbor gets focus; the strip doesn't jump |
+| Settings › Strip › move the gap slider | The preview and your real windows change right away |
 
-### 5.2 Stacks
+### 6.2 Stacks
 | Do | You should see |
 |---|---|
-| Focus the 2nd window, press **Ctrl+Alt+S** | It moves under the 1st window; the two share that column's height |
-| Press **Ctrl+Alt+↑** / **Ctrl+Alt+↓** | Focus moves between the two stacked windows |
+| Focus the 2nd window, press **Ctrl+Alt+K** | It moves under the 1st window; the two share that column's height |
+| Press **Ctrl+Alt+Shift+↑** / **Ctrl+Alt+Shift+↓** | Focus moves between the two stacked windows |
 | **Ctrl+Alt+→** from the stack | Focus jumps to the next column; **←** comes back to the window you last used in the stack |
 | **Ctrl+Alt+R** on a stacked window | The whole stack changes width |
-| **Ctrl+Alt+Shift+S** | The window leaves the stack and becomes its own column to the right |
+| **Ctrl+Alt+Shift+K** | The window leaves the stack and becomes its own column to the right |
 | Resize a stacked window by its edge | It stays in the stack; the stack takes the new width |
 | Drag a stacked window by its title bar | It leaves the stack |
 | Close one window of a 2-window stack | The other fills the column again |
 
-### 5.3 Layouts (temporary grids)
+The keys above are the defaults; **Settings › Shortcuts** shows yours.
+
+### 6.3 Layouts (temporary grids)
 | Do | You should see |
 |---|---|
-| **Ctrl+Alt+Shift+4** | Your 4 most recently used windows fill the screen as a 2×2 grid; the others wait out of view |
-| **Ctrl+Alt+Shift+Backspace** | Back to the strip, exactly as before: same order, widths, stacks and scroll |
+| Tray flyout → the **4 grid** picture (or **Ctrl+Alt+Shift+4**) | Your 4 most recently used windows fill the screen as a 2×2 grid; the others wait out of view |
+| Flyout → **Back to the strip** (or **Ctrl+Alt+Shift+Backspace**) | Back to the strip, exactly as before: same order, widths, stacks and scroll |
 | **Ctrl+Alt+Shift+2** / **3** | 2 side by side / 3 in a row |
 | **Ctrl+Alt+Shift+[** / **]** | 2 stacked + 1 tall / 1 tall + 2 stacked |
 | **Ctrl+Alt+Shift+5** / **6** | 5 grid (3 top, 2 bottom) / 6 grid (3×2) |
-| With only 3 windows open, press **Ctrl+Alt+Shift+4** | It uses the 3-window shape instead (2 stacked + 1 tall) |
-| In a layout, **Ctrl+Alt+↑** / **↓** | Focus moves between cells above and below |
+| With only 3 windows open, pick the 4 grid | It uses the 3-window shape instead (2 stacked + 1 tall) |
+| In a layout, **Ctrl+Alt+Shift+↑** / **↓** | Focus moves between cells above and below |
 | In a layout, close one window | Its cell stays empty; the layout stays |
 | In a layout, open a new app | The layout ends and the new app is visible in the strip |
 | In a layout, click a waiting window's sliver (or Alt+Tab to it) | The layout ends and the strip scrolls to that window |
-| Tray icon → **Layouts** | All 7 layouts plus "Back to the strip", each with a picture and its shortcut |
+| Settings › Layouts › click a layout | It applies to your screen, like the flyout |
 
 `[` and `]` are the two keys right of **P** on a US keyboard.
 
-### 5.4 Gestures (touchpad)
+### 6.4 Gestures (touchpad)
 | Do | You should see |
 |---|---|
 | Three fingers left / right, slowly | The strip follows your fingers; on lift it settles on the nearest window |
@@ -175,20 +164,21 @@ Start RibbonWin and open **4–5 ordinary app windows**, for example Chrome, Fil
 | Hold **Alt** + mouse wheel (with a mouse) | The strip slides |
 | Two-finger scroll without Alt | Pages scroll normally; RibbonWin doesn't touch it |
 | In a layout, three-finger slide | The layout ends, then the strip slides |
+| Settings › Gestures › Slide distance | Further or shorter slides; try it in the **Try it** area |
 
 > **Alt + two-finger touchpad scroll** only works while an older app, such as a terminal, has focus. In
 > modern apps Windows sends two-finger scrolling straight to the app. On the touchpad, use three fingers.
 
-### 5.5 Pause and quit
+### 6.5 Pause and quit
 | Do | You should see |
 |---|---|
-| **Ctrl+Alt+P** (or tray → Pause) | Every window goes back to where it was before RibbonWin; gestures stop |
-| **Ctrl+Alt+P** again | Windows are tiled again |
-| Tray → **Quit** | Everything is put back and the tray icon disappears |
+| Flyout → **Tiling on** switch (or **Ctrl+Alt+P**) | Every window goes back to where it was before RibbonWin; gestures stop; the icon turns grey |
+| The switch again | Windows are tiled again |
+| Flyout → **Quit** | Everything is put back and the tray icon disappears |
 
 ---
 
-## 6. Multiple monitors and virtual desktops
+## 7. Multiple monitors and virtual desktops
 
 | Do | You should see |
 |---|---|
@@ -196,53 +186,29 @@ Start RibbonWin and open **4–5 ordinary app windows**, for example Chrome, Fil
 | Unplug the external monitor | About 1 s later its windows join the end of the laptop's strip |
 | Plug it back in | Those windows go back to it, in the same order and widths |
 | Undock, move one window yourself, re-dock | That window stays where you put it |
-| Swipe or press **Ctrl+Alt+Shift+4** on each monitor | Each monitor can have its own layout at the same time |
+| Open the flyout on each monitor's taskbar and pick a layout | Each monitor can have its own layout at the same time |
 | Desktop 1 has [A, B] and desktop 2 has [C]; switch with **Ctrl+Win+←/→** | Each desktop keeps its own strip |
 | Task View → move a window to another desktop | It joins that desktop's strip; the old strip closes the gap |
 
 ---
 
-## 7. Crash safety (optional)
+## 8. Where RibbonWin keeps its files
 
-1. Scroll so that some windows are off-screen.
-2. Hard-stop RibbonWin:
-   ```bash
-   taskkill //IM RibbonWin.exe //F
-   ```
-3. Start it again:
-   ```bash
-   /d/Projects/kajkarma/meetribbon/dist/RibbonWin.exe &
-   ```
-   Expected: your windows come back in their old order, with stacks intact.
-4. Tray → **Quit**. Expected: every window returns to where it was before RibbonWin ever touched it.
+`settings.json` (everything on the Settings pages), `ui-state.json` (whether you've seen the tour),
+`state.json` (crash recovery) and `log.txt` (rolls over to `log.old.txt` at 1 MB). RibbonWin always uses
+`%APPDATA%\RibbonWin`, but where that really is depends on how you installed it:
 
----
+| Installed | The real folder |
+|---|---|
+| Built from source (`dist\RibbonWin.exe`) | `%APPDATA%\RibbonWin` |
+| Microsoft Store or test package | `%LOCALAPPDATA%\Packages\<RibbonWin package>\LocalCache\Roaming\RibbonWin`. Windows redirects the packaged app's `%APPDATA%` there and deletes it when you uninstall |
 
-## 8. Settings
-
-Open the settings file:
-```bash
-notepad "$APPDATA/RibbonWin/settings.json"
+**Settings › Help › Settings file › Open** always opens the right file. To find the packaged folder yourself:
+```powershell
+Get-ChildItem "$env:LOCALAPPDATA\Packages\*RibbonWin*\LocalCache\Roaming\RibbonWin"
 ```
-After saving, use tray → **Reload settings**. A typo shows a tray notification and the old settings are kept.
-
-Useful tweaks:
-
-| Setting | Example | Effect |
-|---|---|---|
-| `gap` | `12` | Bigger gaps between windows |
-| `defaultWidth` | `0.333` | New windows open at ⅓ width |
-| `widthSteps` | `[0.25, 0.333, 0.5, 0.666, 0.75, 1]` | Adds ¼ and ¾ to Ctrl+Alt+R |
-| `gestureSensitivity` | `2` | Strip moves further per swipe |
-| `gestures` | `false` | Turns off touchpad gestures and Alt+scroll |
-| `hotkeys` | `"focusUp": "Ctrl+Alt+Shift+Up"` | Changes one shortcut; the rest keep their defaults |
-| `ignore` | add `"Spotify"` | That app is never tiled |
-
-**Shortcut clashes to know about:**
-- **Ctrl+Alt+↑/↓** is VS Code's "add cursor above/below".
-- **Ctrl+Alt+S** is the Settings shortcut in JetBrains IDEs.
-
-While RibbonWin runs, it takes those keys. Remap them under `hotkeys` if you need them in those apps.
+A packaged RibbonWin that finds a `settings.json` from an earlier built-from-source run in the real
+`%APPDATA%\RibbonWin` starts with those settings.
 
 ---
 
@@ -250,17 +216,111 @@ While RibbonWin runs, it takes those keys. Remap them under `hotkeys` if you nee
 
 | Problem | What to do |
 |---|---|
-| No tray icon | Check `tasklist \| grep -i ribbonwin`. If it's running, look under the taskbar's **^** |
-| Build says the file is in use | Quit RibbonWin from the tray, then build again |
-| A window isn't tiled | Run `--diag` (section 4) and look at that window's `manageable=` and reason. Admin windows, dialogs, fixed-size and full-screen windows are skipped on purpose |
-| Three-finger swipes do nothing | Check Windows' three-finger swipes are set to **Nothing** (section 2), then run `--diag-gestures` |
+| No tray icon | Look under the taskbar's **^**. Still nothing: start RibbonWin from the Start menu; if it's running, that opens Settings |
+| A window isn't tiled | **Settings › Apps**: is its app turned off, or does it say why it can't be tiled? Admin windows, dialogs, fixed-size and full-screen windows are skipped on purpose |
+| Three-finger swipes do nothing | **Settings › Gestures** shows the touchpad check; fix what it says (usually Windows' own swipes set to **Nothing**) |
 | Swipe up/down does nothing | Is an admin (elevated) window in front? Windows blocks the keys RibbonWin sends to it |
-| A shortcut does nothing | Another app may own it. RibbonWin shows a tray notification naming it at startup; remap it in settings |
-| Windows ended up in odd places | Tray → **Quit**. If RibbonWin was hard-stopped, start it and then Quit |
-| Something else is wrong | Look at the end of the log: `tail -30 "$APPDATA/RibbonWin/log.txt"` |
+| A shortcut does nothing | Another app may own it: **Settings › Shortcuts** marks it; pick another one |
+| Start with Windows won't turn on | Packaged: turn RibbonWin on in **Task Manager › Startup apps** (the notification says so). If your organization manages the PC, its policy may decide |
+| Settings opens by itself when you sign in | Two copies start with Windows (e.g. a built-from-source one and the Store one). Turn Start with Windows off in the one you don't use, or delete `RibbonWin.lnk` from `shell:startup` |
+| Windows ended up in odd places | Flyout → **Quit**, or **Settings › Help › Put all windows back**. If RibbonWin was hard-stopped, start it and then Quit |
+| Something else is wrong | **Settings › Help › Copy diagnostic info** and paste it into your report |
+| Start completely fresh | **Settings › Help › Reset all settings**. Built from source, you can also quit RibbonWin and delete `%APPDATA%\RibbonWin`; packaged, uninstalling removes everything |
 
-### Start completely fresh
-Quit RibbonWin first, then delete its settings, state and log. Your windows are not affected.
+---
+
+## Appendix A: Build and run from source
+
+You need the .NET 10 SDK. Check with:
 ```bash
-rm -rf "$APPDATA/RibbonWin"
+"/c/Program Files/dotnet/dotnet.exe" --list-sdks
 ```
+If it's missing: `winget install --id Microsoft.DotNet.SDK.10 -e`.
+
+The commands are for **Git Bash**; each also has a **PowerShell** version where the syntax differs. If a command
+fails with `syntax error near unexpected token`, you pasted a PowerShell command into Git Bash, or the other way
+round.
+
+### Run the tests (optional, about 5 s)
+```bash
+cd /d/Projects/kajkarma/meetribbon && "/c/Program Files/dotnet/dotnet.exe" test tests/RibbonWin.Core.Tests
+```
+Expected: `Passed! - Failed: 0`.
+
+### Build the unpackaged app
+```bash
+cd /d/Projects/kajkarma/meetribbon && "/c/Program Files/dotnet/dotnet.exe" publish src/RibbonWin -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o dist
+```
+PowerShell: `cd D:\Projects\kajkarma\meetribbon; .\publish.ps1`. It needs the .NET 10 Desktop Runtime to run.
+
+> If the build fails with "file is being used by another process", RibbonWin is still running. Quit it
+> from the tray first.
+
+### Build the Store package (MSIX)
+```powershell
+cd D:\Projects\kajkarma\meetribbon; .\publish-msix.ps1            # dist-msix\...\RibbonWin_<version>_x64.msix, unsigned, for Partner Center
+.\publish-msix.ps1 -TestSign                                       # also ..._TestSigned.msix and a test certificate
+```
+It needs only the .NET 10 SDK (the packaging tools come from NuGet) and builds a self-contained win-x64 app, so
+the package doesn't need the .NET runtime. `-TestSign` writes the certificate to
+`%LOCALAPPDATA%\RibbonWin-TestCert` (never into the repository) and installs nothing; see [section 2](#2-install)
+for installing the test package. The app name, publisher and version are in
+`packaging\RibbonWin.Package\AppIdentity.props`.
+
+### Start and stop the unpackaged app
+```bash
+/d/Projects/kajkarma/meetribbon/dist/RibbonWin.exe &
+```
+PowerShell: `& D:\Projects\kajkarma\meetribbon\dist\RibbonWin.exe`
+
+- **Normal stop:** flyout → **Quit**. Every window goes back to where it was.
+- **If the tray isn't reachable** (hard stop): `taskkill //IM RibbonWin.exe //F`. Windows stay where RibbonWin
+  last put them. Start RibbonWin again and Quit it to put them back.
+- **Is it running?** `tasklist | grep -i ribbonwin`
+
+## Appendix B: Command-line diagnostics (read-only, never move anything)
+
+These work with the built-from-source exe. With the Store build, use **Settings › Help › Copy diagnostic info**.
+
+### What RibbonWin sees: monitors, desktop, which windows it would tile
+```bash
+cd /d/Projects/kajkarma/meetribbon && powershell -Command "Start-Process -Wait -NoNewWindow -FilePath 'dist\RibbonWin.exe' -ArgumentList '--diag' -RedirectStandardOutput \"\$env:TEMP\ribbon-diag.txt\"" ; cat "$TEMP/ribbon-diag.txt"
+```
+Every window is listed with `manageable=True/False`.
+
+### Touchpad check: 15 seconds; swipe while it runs
+```bash
+cd /d/Projects/kajkarma/meetribbon && powershell -Command "Start-Process -Wait -NoNewWindow -FilePath 'dist\RibbonWin.exe' -ArgumentList '--diag-gestures' -RedirectStandardOutput \"\$env:TEMP\ribbon-gestures.txt\"" ; cat "$TEMP/ribbon-gestures.txt"
+```
+Expected: your touchpad is listed; `Windows' own three-finger swipes: off`; as you swipe: `SlideStarted`,
+`SlideMoved`, `SlideEnded`, `SwipedUp`, `SwipedDown`, and a `frames/s` line.
+
+### The UI without the tiler
+`dist\RibbonWin.exe --preview-ui` opens the flyout and Settings against a fake tiler (add `welcome` for the tour,
+`--page=shortcuts` for one page): nothing on your desktop moves, no shortcut is registered and nothing is saved.
+It ends when you close its windows.
+
+### Watch the log live (in a second terminal)
+```bash
+tail -f "$APPDATA/RibbonWin/log.txt"
+```
+Packaged: `Get-Content -Wait (Get-ChildItem "$env:LOCALAPPDATA\Packages\*RibbonWin*\LocalCache\Roaming\RibbonWin\log.txt")`.
+RibbonWin logs every layout start and end with its reason, plus anything unusual.
+
+## Appendix C: Crash safety (optional)
+
+1. Scroll so that some windows are off-screen.
+2. Hard-stop RibbonWin: `taskkill //IM RibbonWin.exe //F` (or end it in Task Manager).
+3. Start it again. Expected: your windows come back in their old order, with stacks intact.
+4. Flyout → **Quit**. Expected: every window returns to where it was before RibbonWin ever touched it.
+
+## Appendix D: The settings file
+
+Everything on the Settings pages is also in `settings.json` ([section 8](#8-where-ribbonwin-keeps-its-files)).
+Open it with **Settings › Help › Settings file › Open**, edit, save, then click **Reload** next to it. A mistake
+shows a notification and the previous settings are kept. The keys are listed in the [README](../README.md#settings).
+
+**Shortcut clashes to know about:** while RibbonWin runs, it takes the keys it uses. Settings › Shortcuts warns
+when you pick keys a well-known app uses, for example Ctrl+Alt+↑/↓ (VS Code's "add cursor above/below") or
+Ctrl+Alt+S (JetBrains' Settings). Settings from before version 2 that still had those old defaults were moved to
+the new ones (Ctrl+Alt+Shift+↑/↓, Ctrl+Alt+K and Ctrl+Alt+Shift+K); shortcuts you had changed are kept.

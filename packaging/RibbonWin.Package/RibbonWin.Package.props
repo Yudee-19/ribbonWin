@@ -1,0 +1,48 @@
+<Project>
+  <!--
+    Single-project MSIX for RibbonWin (Microsoft.Windows.SDK.BuildTools.MSIX: makeappx, makepri and signtool come
+    from NuGet, so no Windows SDK or Visual Studio is needed). Imported by src/RibbonWin/RibbonWin.csproj only when
+    RibbonWinMsix=true, which publish-msix.ps1 passes; every other build stays a plain unpackaged exe.
+  -->
+  <PropertyGroup>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <WindowsPackageType>MSIX</WindowsPackageType>
+    <GenerateAppxPackageOnBuild>true</GenerateAppxPackageOnBuild>
+    <!-- Unsigned: the Store signs it. publish-msix.ps1 -TestSign signs a copy for local testing. -->
+    <AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
+    <AppxSymbolPackageEnabled>false</AppxSymbolPackageEnabled>
+    <AppxBundle>Never</AppxBundle>
+    <!-- Keep the manifest's MinVersion/MaxVersionTested (the tooling would put the target platform version there). -->
+    <AppxOSMinVersionReplaceManifestVersion>false</AppxOSMinVersionReplaceManifestVersion>
+    <AppxOSMaxVersionTestedReplaceManifestVersion>false</AppxOSMaxVersionTestedReplaceManifestVersion>
+    <AppxPackageDir Condition="'$(AppxPackageDir)' == ''">$(MSBuildThisFileDirectory)..\..\dist-msix\</AppxPackageDir>
+    <RibbonWinManifest>$(MSBuildProjectDirectory)\$(BaseIntermediateOutputPath)msix\Package.appxmanifest</RibbonWinManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools.MSIX" Version="1.7.261119100" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AppxManifest Include="$(RibbonWinManifest)" />
+    <Content Include="$(MSBuildThisFileDirectory)Images\*.png" Link="Images\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- The manifest with AppIdentity.props's values (XmlPoke escapes them). -->
+  <Target Name="RibbonWinWriteManifest" BeforeTargets="BeforeBuild">
+    <PropertyGroup>
+      <_RwNs>&lt;Namespace Prefix='m' Uri='http://schemas.microsoft.com/appx/manifest/foundation/windows10' /&gt;&lt;Namespace Prefix='uap' Uri='http://schemas.microsoft.com/appx/manifest/uap/windows10' /&gt;</_RwNs>
+    </PropertyGroup>
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)Package.appxmanifest" DestinationFiles="$(RibbonWinManifest)" />
+    <XmlPoke XmlInputPath="$(RibbonWinManifest)" Namespaces="$(_RwNs)" Query="/m:Package/m:Identity/@Name" Value="$(AppIdentityName)" />
+    <XmlPoke XmlInputPath="$(RibbonWinManifest)" Namespaces="$(_RwNs)" Query="/m:Package/m:Identity/@Publisher" Value="$(AppIdentityPublisher)" />
+    <XmlPoke XmlInputPath="$(RibbonWinManifest)" Namespaces="$(_RwNs)" Query="/m:Package/m:Identity/@Version" Value="$(AppVersion).0" />
+    <XmlPoke XmlInputPath="$(RibbonWinManifest)" Namespaces="$(_RwNs)" Query="/m:Package/m:Properties/m:DisplayName" Value="$(AppDisplayName)" />
+    <XmlPoke XmlInputPath="$(RibbonWinManifest)" Namespaces="$(_RwNs)" Query="/m:Package/m:Properties/m:PublisherDisplayName" Value="$(AppPublisherDisplayName)" />
+    <XmlPoke XmlInputPath="$(RibbonWinManifest)" Namespaces="$(_RwNs)" Query="/m:Package/m:Applications/m:Application/uap:VisualElements/@DisplayName" Value="$(AppDisplayName)" />
+    <XmlPoke XmlInputPath="$(RibbonWinManifest)" Namespaces="$(_RwNs)" Query="/m:Package/m:Applications/m:Application/uap:VisualElements/@Description" Value="$(AppDescription)" />
+  </Target>
+</Project>

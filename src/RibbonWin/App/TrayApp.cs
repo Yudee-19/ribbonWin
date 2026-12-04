@@ -93,6 +93,9 @@ internal sealed class TrayApp : ApplicationContext, IUiController
 
     public void RestoreAll() => _controller.RestoreAll();
 
+    /// <summary>The UI-thread crash path is about to exit: windows closed now are closed by the crash, not the user.</summary>
+    public void NoteCrash() => _ui.NoteCrash();
+
     /// <summary>Restores every window and stops tiling (events ignored, timers stopped); the UI then offers Resume.</summary>
     public void Pause() => _controller.Pause();
 

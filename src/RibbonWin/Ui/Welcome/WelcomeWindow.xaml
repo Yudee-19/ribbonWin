@@ -111,28 +111,7 @@
                             </Canvas>
                         </Grid>
                     </c:Illustration>
-                    <Border x:Name="StatusCard" Style="{StaticResource RwCard}" MinHeight="0">
-                        <DockPanel>
-                            <c:Decorative DockPanel.Dock="Left" Margin="0,1,12,0" VerticalAlignment="Top">
-                                <Grid Width="20" Height="20" RenderTransformOrigin="0.5,0.5">
-                                    <Grid.RenderTransform>
-                                        <ScaleTransform x:Name="StatusPop" />
-                                    </Grid.RenderTransform>
-                                    <Ellipse x:Name="StatusDot" />
-                                    <TextBlock x:Name="StatusMark" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center"
-                                               VerticalAlignment="Center" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-                                </Grid>
-                            </c:Decorative>
-                            <Button x:Name="FixButton" DockPanel.Dock="Right" Style="{StaticResource RwPrimaryButton}" Margin="16,0,0,0"
-                                    Content="Open touchpad settings" Click="OnFix" />
-                            <StackPanel>
-                                <TextBlock x:Name="StatusTitle" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,3" TextWrapping="Wrap"
-                                           AutomationProperties.LiveSetting="Polite"
-                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-                                <TextBlock x:Name="StatusBody" Style="{StaticResource RwRowText}" FontSize="13" LineHeight="19" Margin="0" />
-                            </StackPanel>
-                        </DockPanel>
-                    </Border>
+                    <ContentControl x:Name="ReadinessHost" Focusable="False" />
                 </StackPanel>
 
                 <!-- Step 4: ready. -->

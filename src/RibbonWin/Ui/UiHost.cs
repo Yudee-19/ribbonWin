@@ -52,6 +52,7 @@ internal sealed class UiHost : IDisposable
         app.DispatcherUnhandledException += (_, e) =>
         {
             e.Handled = true;
+            NoteCrash();
             onCrash(e.Exception);
         };
         Theme = new Theme(app.Resources);
@@ -121,6 +122,15 @@ internal sealed class UiHost : IDisposable
         Track(_welcome, () => _welcome = null);
         _welcome.Open();
         return true;
+    }
+
+    /// <summary>
+    /// RibbonWin is closing because of a crash: an open welcome tour closes without being marked seen (Quit still
+    /// counts as seen). Call before the crash path disposes the UI.
+    /// </summary>
+    public void NoteCrash()
+    {
+        if (_welcome is not null) _welcome.ClosingForCrash = true;
     }
 
     /// <summary>

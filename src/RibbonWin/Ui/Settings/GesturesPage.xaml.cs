@@ -2,7 +2,6 @@ using RibbonWin.Core.Ui;
 using RibbonWin.Ui.Controls;
 using Wpf = System.Windows;
 using WpfControls = System.Windows.Controls;
-using WpfShapes = System.Windows.Shapes;
 
 namespace RibbonWin.Ui.Preferences;
 
@@ -11,7 +10,7 @@ internal partial class GesturesPage : WpfControls.UserControl, ISettingsPageView
 {
     private readonly GesturesModel _model;
     private readonly StripPreview _try = new(["Browser", "Editor", "Terminal", "Mail", "Music", "Notes"]);
-    private ReadinessState? _shown;
+    private readonly ReadinessCard _readiness = new(primaryFix: false);
     /// <summary>Set while controls are being filled from the settings (and during InitializeComponent, where a slider's
     /// Minimum coerces its value and raises ValueChanged): those changes are not the user's and must not be saved.</summary>
     private bool _updating = true;
@@ -21,6 +20,8 @@ internal partial class GesturesPage : WpfControls.UserControl, ISettingsPageView
         _model = new GesturesModel(session);
         InitializeComponent();
         TryHost.Content = _try;
+        ReadinessHost.Content = _readiness;
+        _readiness.FixClicked += _model.OpenTouchpadSettings;
         _try.Gap = 16;
         OnShown();
     }
@@ -56,33 +57,9 @@ internal partial class GesturesPage : WpfControls.UserControl, ISettingsPageView
 
     private void ShowReadiness()
     {
-        var state = _model.Readiness;
         var (title, text) = _model.ReadinessText;
-        StatusTitle.Text = title;
-        StatusBody.Text = text;
-        FixButton.Visibility = state == ReadinessState.WindowsSwipesOn ? Wpf.Visibility.Visible : Wpf.Visibility.Collapsed;
-        StatusMark.Text = state switch { ReadinessState.Ready => "✓", ReadinessState.WindowsSwipesOn => "!", _ => "i" };
-        StatusDot.SetResourceReference(WpfShapes.Shape.FillProperty, state switch
-        {
-            ReadinessState.Ready => "SystemFillColorSuccessBrush",
-            ReadinessState.WindowsSwipesOn => "SystemFillColorCautionBrush",
-            _ => "TextFillColorTertiaryBrush",
-        });
-        StatusCard.SetResourceReference(WpfControls.Border.BorderBrushProperty,
-            state == ReadinessState.WindowsSwipesOn ? "SystemFillColorCautionBrush" : "CardStrokeColorDefaultBrush");
-        Wpf.Automation.AutomationProperties.SetName(StatusCard, $"{title}. {text}");
-        // The mark pops in when the state changes (for example to green after the user fixed the Windows setting).
-        if (_shown is not null && _shown != state && Motion.Enabled)
-        {
-            var scale = new Wpf.Media.ScaleTransform(0.3, 0.3, 10, 10);
-            StatusDot.Parent.SetValue(Wpf.UIElement.RenderTransformProperty, scale);
-            Motion.To(scale, Wpf.Media.ScaleTransform.ScaleXProperty, 1, 350, Motion.Pop);
-            Motion.To(scale, Wpf.Media.ScaleTransform.ScaleYProperty, 1, 350, Motion.Pop);
-        }
-        _shown = state;
+        _readiness.Show(_model.Readiness, title, text);
     }
-
-    private void OnFix(object sender, Wpf.RoutedEventArgs e) => _model.OpenTouchpadSettings();
 
     // Checked/Unchecked, not Click: UI Automation's Toggle (screen readers) changes a switch without a click.
     private void OnGestures(object sender, Wpf.RoutedEventArgs e)

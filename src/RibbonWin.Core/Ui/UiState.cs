@@ -22,32 +22,45 @@ public static class UiStateStore
     };
 
     /// <summary>
-    /// Never throws. A missing file is a fresh state (no error). A file that can't be read or parsed is also a fresh
-    /// state (the tour shows again), with an error for the log. Loading writes nothing.
+    /// Never throws. A missing file is a fresh state with no error, and <c>Missing</c> (a first run). A file that can't
+    /// be read or parsed is also a fresh state (the tour shows again) with an error for the log, but not Missing: the
+    /// user may have run RibbonWin before. Loading writes nothing.
     /// </summary>
-    public static (UiState State, string? Error) Load(string path)
+    public static (UiState State, string? Error, bool Missing) Load(string path)
     {
         try
         {
-            if (Directory.Exists(path)) return (new UiState(), $"{path} is a folder.");
-            if (!File.Exists(path)) return (new UiState(), null);
+            if (Directory.Exists(path)) return (new UiState(), $"{path} is a folder.", false);
+            if (!File.Exists(path)) return (new UiState(), null, true);
             var state = JsonSerializer.Deserialize<UiState>(File.ReadAllText(path), Options);
-            return state is null ? (new UiState(), $"{path} is empty.") : (state, null);
+            return state is null ? (new UiState(), $"{path} is empty.", false) : (state, null, false);
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException
                                        or System.Security.SecurityException)
         {
-            return (new UiState(), $"Could not read {path}: {ex.Message}");
+            return (new UiState(), $"Could not read {path}: {ex.Message}", false);
         }
     }
 
-    /// <summary>Writes atomically (a temp file, then a replace). Throws IOException / UnauthorizedAccessException.</summary>
+    /// <summary>
+    /// Writes atomically (a temp file, then a replace); a failed write leaves no temp file behind. Throws IOException /
+    /// UnauthorizedAccessException.
+    /// </summary>
     public static void Save(string path, UiState state)
     {
         var dir = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         var tmp = path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(state, Options));
-        File.Move(tmp, path, overwrite: true);
+        try
+        {
+            File.WriteAllText(tmp, JsonSerializer.Serialize(state, Options));
+            File.Move(tmp, path, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            try { File.Delete(tmp); }
+            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException) { }
+            throw;
+        }
     }
 }

@@ -8,7 +8,6 @@ using Wpf = System.Windows;
 using WpfControls = System.Windows.Controls;
 using WpfInput = System.Windows.Input;
 using WpfMedia = System.Windows.Media;
-using WpfShapes = System.Windows.Shapes;
 
 namespace RibbonWin.Ui.Welcome;
 
@@ -33,6 +32,7 @@ internal partial class WelcomeWindow : Wpf.Window
     private readonly IUiController _controller;
     private readonly UiStateFile _state;
     private readonly StripPreview _hero;
+    private readonly ReadinessCard _card = new(primaryFix: true);
     private readonly WpfControls.StackPanel[] _slides;
     private readonly WpfMedia.ScaleTransform[] _bars = new WpfMedia.ScaleTransform[WelcomeTour.StepCount];
     /// <summary>Per shortcut row: the last keycap's shift and its accent "pressed" face.</summary>
@@ -42,6 +42,8 @@ internal partial class WelcomeWindow : Wpf.Window
     private bool _wasWarning;
     private bool _loopsAnimated;
     private bool _finished;
+    /// <summary>ui-state.json didn't exist when the tour opened (not just unreadable): Start with Windows starts on.</summary>
+    private readonly bool _firstRun;
 
     /// <param name="step">The step to open at (0–3); only <c>--preview-ui --step=</c> asks for another than the first.</param>
     public WelcomeWindow(IUiController controller, Theme theme, UiStateFile state, int step = 0)
@@ -56,12 +58,15 @@ internal partial class WelcomeWindow : Wpf.Window
         _hero = StripPreview.Hero(HeroLabels, "Illustration: five windows side by side in a strip, with the screen sliding along it");
         _hero.Gap = 16; // drawn at half scale: the mockup's 8 px
         HeroHost.Content = _hero;
+        ReadinessHost.Content = _card;
+        _card.FixClicked += OnFix;
         BuildProgress();
 
-        // First run: both switches on (the mockup). Reopened from Help: how things are now.
-        bool firstRun = !state.TourSeen;
-        StartSwitch.IsChecked = WelcomeTour.StartWithWindowsDefault(firstRun, controller.StartWithWindows);
-        TileSwitch.IsChecked = WelcomeTour.TileNowDefault(firstRun, controller.Paused);
+        // First run: both switches on (the mockup). Reopened from Help: how things are now. A ui-state.json that
+        // couldn't be read shows the tour, but Start with Windows then starts as it is (the user may have set it).
+        _firstRun = state.IsFirstRun;
+        StartSwitch.IsChecked = WelcomeTour.StartWithWindowsDefault(_firstRun, controller.StartWithWindows);
+        TileSwitch.IsChecked = WelcomeTour.TileNowDefault(!state.TourSeen, controller.Paused);
         ShowShortcuts();
         CheckReadiness(); // so the swipes step is measured with its real text
 
@@ -96,6 +101,9 @@ internal partial class WelcomeWindow : Wpf.Window
         Activate();
         NextButton.Focus();
     }
+
+    /// <summary>Set by the host when it closes the tour because RibbonWin crashed: the tour isn't marked seen then.</summary>
+    public bool ClosingForCrash { get; set; }
 
     /// <summary>Brings an open tour forward (Help › Show the welcome tour again while it is open).</summary>
     public void BringForward()
@@ -174,7 +182,7 @@ internal partial class WelcomeWindow : Wpf.Window
         StepText.Text = label;
         bool backHadFocus = BackButton.IsKeyboardFocused;
         BackButton.Visibility = step > 0 ? Wpf.Visibility.Visible : Wpf.Visibility.Hidden;
-        NextButton.Content = WelcomeTour.NextLabel(step);
+        ShowNextLabel();
         if (backHadFocus && step == 0) NextButton.Focus();
 
         if (step == 2) CheckReadiness();
@@ -189,12 +197,17 @@ internal partial class WelcomeWindow : Wpf.Window
         }
     }
 
+    /// <summary>Next, Skip (the swipes step without a touchpad) or Start tiling.</summary>
+    private void ShowNextLabel() =>
+        NextButton.Content = WelcomeTour.NextLabel(_step, _readiness ?? ReadinessState.Ready);
+
     /// <summary>Start tiling.</summary>
     private void Finish()
     {
         _finished = true;
         _state.MarkTourSeen();
-        _controller.StartWithWindows = StartSwitch.IsChecked == true;
+        bool start = StartSwitch.IsChecked == true;
+        if (WelcomeTour.ShouldSetStartWithWindows(_firstRun, start, _controller.StartWithWindows)) _controller.StartWithWindows = start;
         switch (WelcomeTour.Finish(TileSwitch.IsChecked == true, _controller.Paused))
         {
             case PauseChange.Pause: _controller.Pause(); break;
@@ -208,7 +221,11 @@ internal partial class WelcomeWindow : Wpf.Window
     private void OnClosed(object? sender, EventArgs e)
     {
         // Closing early counts as seen: tiling stays as it is and Start with Windows is unchanged.
-        if (!_finished)
+        if (ClosingForCrash)
+        {
+            Log.Info($"Welcome tour closed by a crash at step {_step + 1}; it shows again next start.");
+        }
+        else if (!_finished)
         {
             _state.MarkTourSeen();
             Log.Info($"Welcome tour closed at step {_step + 1}.");
@@ -325,38 +342,13 @@ internal partial class WelcomeWindow : Wpf.Window
         var state = _controller.GestureReadiness();
         var (title, text) = WelcomeTour.Swipes(state, _wasWarning, _controller.Settings.AltWheel);
         if (state == ReadinessState.WindowsSwipesOn) _wasWarning = true;
-        StatusTitle.Text = title;
-        StatusBody.Text = text;
-        bool fixHadFocus = FixButton.IsKeyboardFocused;
-        FixButton.Visibility = state == ReadinessState.WindowsSwipesOn ? Wpf.Visibility.Visible : Wpf.Visibility.Collapsed;
-        if (fixHadFocus && state != ReadinessState.WindowsSwipesOn) NextButton.Focus();
-        StatusMark.Text = state switch { ReadinessState.Ready => "✓", ReadinessState.WindowsSwipesOn => "!", _ => "i" };
-        StatusDot.SetResourceReference(WpfShapes.Shape.FillProperty, state switch
-        {
-            ReadinessState.Ready => "SystemFillColorSuccessBrush",
-            ReadinessState.WindowsSwipesOn => "SystemFillColorCautionBrush",
-            _ => "TextFillColorTertiaryBrush",
-        });
-        StatusCard.SetResourceReference(WpfControls.Border.BorderBrushProperty,
-            state == ReadinessState.WindowsSwipesOn ? "SystemFillColorCautionBrush" : "CardStrokeColorDefaultBrush");
-        // A Border has no automation peer: the title carries the whole status for screen readers (a live region).
-        Wpf.Automation.AutomationProperties.SetName(StatusTitle, $"{title}. {text}");
+        _card.Show(state, title, text);
         if (_readiness != state) FitHeight();
-        // The green mark pops in when the user fixed the setting (mockup "pop").
-        if (_readiness is not null && _readiness != state)
-        {
-            StatusPop.BeginAnimation(WpfMedia.ScaleTransform.ScaleXProperty, null);
-            StatusPop.BeginAnimation(WpfMedia.ScaleTransform.ScaleYProperty, null);
-            StatusPop.ScaleX = StatusPop.ScaleY = Motion.Enabled ? 0.3 : 1;
-            Motion.To(StatusPop, WpfMedia.ScaleTransform.ScaleXProperty, 1, 350, Motion.Pop);
-            Motion.To(StatusPop, WpfMedia.ScaleTransform.ScaleYProperty, 1, 350, Motion.Pop);
-            if (Wpf.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(StatusTitle) is { } peer)
-                peer.RaiseAutomationEvent(Wpf.Automation.Peers.AutomationEvents.LiveRegionChanged);
-        }
         _readiness = state;
+        ShowNextLabel();
     }
 
-    private void OnFix(object sender, Wpf.RoutedEventArgs e)
+    private void OnFix()
     {
         _controller.OpenTouchpadSettings();
         CheckReadiness(); // the real check comes when the tour is activated again

@@ -24,6 +24,10 @@ public static class WelcomeTour
 
     public static string NextLabel(int step) => step >= StepCount - 1 ? "Start tiling" : "Next";
 
+    /// <summary>Without a touchpad the swipes step says it can be skipped, and the button says Skip.</summary>
+    public static string NextLabel(int step, ReadinessState readiness) =>
+        step == 2 && readiness == ReadinessState.NoTouchpad ? "Skip" : NextLabel(step);
+
     /// <summary>
     /// Step 2's rows from the user's current shortcuts (settings.json's hotkeys). An action without a usable shortcut
     /// (unbound, or one that can't be read) has no row. The grid row names the Back to the strip shortcut when there is one.
@@ -72,6 +76,13 @@ public static class WelcomeTour
 
     /// <summary>On the first run the switch starts on (the mockup); reopened from Help it shows how things are.</summary>
     public static bool StartWithWindowsDefault(bool firstRun, bool current) => firstRun || current;
+
+    /// <summary>
+    /// Whether Start tiling writes Start with Windows: always on a first run, otherwise only when the switch differs
+    /// from how it is now (no needless rewrite of the shortcut or startup task, which could fail or re-enable one the
+    /// user turned off elsewhere).
+    /// </summary>
+    public static bool ShouldSetStartWithWindows(bool firstRun, bool chosen, bool current) => firstRun || chosen != current;
 
     /// <summary>On the first run the switch starts on; reopened from Help it is on unless tiling is paused.</summary>
     public static bool TileNowDefault(bool firstRun, bool paused) => firstRun || !paused;

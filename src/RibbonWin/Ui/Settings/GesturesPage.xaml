@@ -6,23 +6,7 @@
         <TextBlock Style="{StaticResource RwPageTitle}" Text="Gestures" />
 
         <!-- Readiness card: ready / Windows' swipes are on (with the fix) / no touchpad. -->
-        <Border x:Name="StatusCard" Style="{StaticResource RwCard}" Margin="0,0,0,16" MinHeight="0"
-                AutomationProperties.LiveSetting="Polite">
-            <DockPanel>
-                <Grid DockPanel.Dock="Left" Width="20" Height="20" Margin="0,1,12,0" VerticalAlignment="Top">
-                    <Ellipse x:Name="StatusDot" />
-                    <TextBlock x:Name="StatusMark" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center"
-                               VerticalAlignment="Center" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-                </Grid>
-                <Button x:Name="FixButton" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="16,0,0,0"
-                        Content="Open touchpad settings" Click="OnFix" />
-                <StackPanel>
-                    <TextBlock x:Name="StatusTitle" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,3"
-                               Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-                    <TextBlock x:Name="StatusBody" Style="{StaticResource RwRowText}" FontSize="13" Margin="0" />
-                </StackPanel>
-            </DockPanel>
-        </Border>
+        <ContentControl x:Name="ReadinessHost" Margin="0,0,0,16" Focusable="False" />
 
         <c:SettingRow x:Name="GesturesRow" Title="Three-finger gestures" Text="Slide the strip, Task View, show the desktop."
                       Icon="M2.5,4 h15 v12 h-15 Z">

@@ -10,6 +10,7 @@ namespace RibbonWin.Ui;
 internal sealed class UiStateFile
 {
     private readonly string? _path;
+    private readonly bool _missing;
     private UiState _state;
 
     public UiStateFile(string? path)
@@ -18,14 +19,22 @@ internal sealed class UiStateFile
         if (path is null)
         {
             _state = new UiState();
+            _missing = true;
             return;
         }
-        var (state, error) = UiStateStore.Load(path);
+        var (state, error, missing) = UiStateStore.Load(path);
+        _missing = missing;
         if (error is not null) Log.Error($"Reading ui-state: {error} (showing the welcome tour)");
         _state = state;
     }
 
     public bool TourSeen => _state.TourSeen;
+
+    /// <summary>
+    /// No ui-state.json existed (a new user) and the tour hasn't been seen this run. An unreadable file still shows
+    /// the tour, but isn't a first run.
+    /// </summary>
+    public bool IsFirstRun => _missing && !_state.TourSeen;
 
     public void MarkTourSeen()
     {

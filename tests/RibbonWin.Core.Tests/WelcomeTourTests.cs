@@ -18,9 +18,10 @@ public sealed class WelcomeTourTests : IDisposable
     [Fact]
     public void UiState_Missing_IsTourNotSeen_WithoutError()
     {
-        var (state, error) = UiStateStore.Load(StatePath);
+        var (state, error, missing) = UiStateStore.Load(StatePath);
         Assert.False(state.TourSeen);
         Assert.Null(error);
+        Assert.True(missing); // the only case that is a first run
         Assert.False(File.Exists(StatePath)); // loading writes nothing
     }
 
@@ -28,9 +29,10 @@ public sealed class WelcomeTourTests : IDisposable
     public void UiState_SaveThenLoad_RoundTrips()
     {
         UiStateStore.Save(StatePath, new UiState { TourSeen = true });
-        var (state, error) = UiStateStore.Load(StatePath);
+        var (state, error, missing) = UiStateStore.Load(StatePath);
         Assert.True(state.TourSeen);
         Assert.Null(error);
+        Assert.False(missing);
         Assert.Contains("\"tourSeen\": true", File.ReadAllText(StatePath));
         Assert.False(File.Exists(StatePath + ".tmp")); // atomic: the temp file was moved into place
     }
@@ -53,9 +55,19 @@ public sealed class WelcomeTourTests : IDisposable
     {
         Directory.CreateDirectory(_dir);
         File.WriteAllText(StatePath, text);
-        var (state, error) = UiStateStore.Load(StatePath);
+        var (state, error, missing) = UiStateStore.Load(StatePath);
         Assert.False(state.TourSeen);
         Assert.NotNull(error);
+        Assert.False(missing); // shows the tour, but isn't a first run
+    }
+
+    [Fact]
+    public void UiState_SaveThatFailsToMove_LeavesNoTempFile()
+    {
+        Directory.CreateDirectory(StatePath); // a folder where the file goes: the final move fails
+        var ex = Record.Exception(() => UiStateStore.Save(StatePath, new UiState { TourSeen = true }));
+        Assert.True(ex is IOException or UnauthorizedAccessException, ex?.GetType().Name);
+        Assert.False(File.Exists(StatePath + ".tmp"));
     }
 
     [Fact]
@@ -63,7 +75,7 @@ public sealed class WelcomeTourTests : IDisposable
     {
         Directory.CreateDirectory(_dir);
         File.WriteAllText(StatePath, "{ \"TourSeen\": true, \"somethingLater\": 3 }");
-        var (state, error) = UiStateStore.Load(StatePath);
+        var (state, error, missing) = UiStateStore.Load(StatePath);
         Assert.True(state.TourSeen);
         Assert.Null(error);
     }
@@ -72,9 +84,10 @@ public sealed class WelcomeTourTests : IDisposable
     public void UiState_PathIsADirectory_IsTourNotSeen_WithAnError()
     {
         Directory.CreateDirectory(StatePath);
-        var (state, error) = UiStateStore.Load(StatePath);
+        var (state, error, missing) = UiStateStore.Load(StatePath);
         Assert.False(state.TourSeen);
         Assert.NotNull(error);
+        Assert.False(missing);
     }
 
     // ---- Step 2: the shortcut rows ----
@@ -196,6 +209,25 @@ public sealed class WelcomeTourTests : IDisposable
         Assert.Equal("Next", WelcomeTour.NextLabel(2));
         Assert.Equal("Start tiling", WelcomeTour.NextLabel(3));
     }
+
+    [Theory]
+    [InlineData(2, ReadinessState.NoTouchpad, "Skip")]
+    [InlineData(2, ReadinessState.WindowsSwipesOn, "Next")]
+    [InlineData(2, ReadinessState.Ready, "Next")]
+    [InlineData(1, ReadinessState.NoTouchpad, "Next")]
+    [InlineData(3, ReadinessState.NoTouchpad, "Start tiling")]
+    public void NextLabel_IsSkip_OnTheSwipesStepWithoutATouchpad(int step, ReadinessState readiness, string expected) =>
+        Assert.Equal(expected, WelcomeTour.NextLabel(step, readiness));
+
+    [Theory]
+    [InlineData(true, true, true, true)]    // first run: always applied (creates or refreshes the shortcut)
+    [InlineData(true, false, false, true)]
+    [InlineData(false, true, true, false)]  // reopened, unchanged: left alone
+    [InlineData(false, false, false, false)]
+    [InlineData(false, true, false, true)]  // reopened, changed: applied
+    [InlineData(false, false, true, true)]
+    public void SetStartWithWindows_OnlyOnAFirstRunOrAChange(bool firstRun, bool chosen, bool current, bool expected) =>
+        Assert.Equal(expected, WelcomeTour.ShouldSetStartWithWindows(firstRun, chosen, current));
 
     [Fact]
     public void TileNowText_NamesThePauseShortcut_WhenThereIsOne()

@@ -54,6 +54,7 @@ internal static class Program
         void OnUiThreadCrash(Exception ex)
         {
             Log.Error("Unhandled exception on the UI thread; restoring windows and exiting.", ex);
+            app?.NoteCrash();
             app?.Pause();
             Application.Exit();
         }

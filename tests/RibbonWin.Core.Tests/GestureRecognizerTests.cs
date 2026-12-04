@@ -115,6 +115,40 @@ public class GestureRecognizerTests
     }
 
     [Fact]
+    public void FourThenThree_FromIdle_NothingUntilZero()
+    {
+        var r = new GestureRecognizer();
+        Assert.Empty(r.Feed(new TouchFrame(0, 4, 0.5, 0.5)));
+        // Dropping to three fingers (sideways, then up and down) never starts a gesture while any finger stays down.
+        Assert.Empty(FeedAll(r, Path(3, 10, 10, 0.5, 0.5, 0.8, 0.5)));
+        Assert.Empty(FeedAll(r, Path(3, 120, 10, 0.8, 0.5, 0.8, 0.1)));
+        Assert.Empty(FeedAll(r, Path(3, 230, 10, 0.8, 0.1, 0.8, 0.9)));
+
+        r.Feed(new TouchFrame(400, 0, 0, 0));
+        var fresh = FeedAll(r, Path(3, 500, 10, 0.3, 0.5, 0.5, 0.5));
+        Assert.IsType<SlideStarted>(fresh[0]);
+    }
+
+    [Fact]
+    public void BlockUntilLift_MidSlide_NoEventsUntilZero_ThenFresh()
+    {
+        var r = new GestureRecognizer();
+        var ev = FeedAll(r, Path(3, 0, 5, 0.4, 0.5, 0.5, 0.5));
+        Assert.IsType<SlideStarted>(ev[0]);
+
+        r.BlockUntilLift(); // the controller already settled the slide: no SlideEnded follows
+        // A resting hand that then drifts up or down, or keeps sliding: nothing.
+        Assert.Empty(FeedAll(r, Path(3, 2000, 10, 0.5, 0.5, 0.5, 0.1)));
+        Assert.Empty(FeedAll(r, Path(3, 2110, 10, 0.5, 0.1, 0.9, 0.9)));
+        Assert.Empty(r.Feed(new TouchFrame(2300, 2, 0.9, 0.9)));
+        Assert.Empty(FeedAll(r, Path(3, 2310, 10, 0.5, 0.5, 0.5, 0.9)));
+
+        Assert.Empty(r.Feed(new TouchFrame(2500, 0, 0, 0)));
+        var fresh = FeedAll(r, Path(3, 2600, 10, 0.5, 0.5, 0.5, 0.3));
+        Assert.Single(fresh.OfType<SwipedUp>());
+    }
+
+    [Fact]
     public void NewGesture_AfterRelease_StartsFresh()
     {
         var r = new GestureRecognizer();

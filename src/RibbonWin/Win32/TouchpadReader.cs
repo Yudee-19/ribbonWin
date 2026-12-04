@@ -8,7 +8,7 @@ namespace RibbonWin.Win32;
 /// <summary>
 /// Precision Touchpad (HID usage page 0x0D, usage 0x05) via Raw Input on a hidden message-only window. Parses each
 /// report's finger link collections and assembles frames (hybrid mode: Contact Count is non-zero only in a frame's
-/// first report). Raises <see cref="Frame"/> once per complete frame on the thread that created this object, which
+/// first report). Raises <see cref="Frame"/> once per complete frame (after the report is parsed) on the thread that created this object, which
 /// must pump messages (the UI thread). Ported from spikes/GestureSpike/TouchpadInput.cs.
 /// </summary>
 internal sealed unsafe class TouchpadReader : NativeWindow, IDisposable
@@ -36,6 +36,8 @@ internal sealed unsafe class TouchpadReader : NativeWindow, IDisposable
     }
 
     private readonly Dictionary<nint, Device?> _devices = [];
+    /// <summary>Frames assembled while parsing one WM_INPUT, raised after parsing finishes.</summary>
+    private readonly List<TouchFrame> _ready = [];
     private readonly Stopwatch _clock = new();
     private bool _registered;
 
@@ -130,11 +132,17 @@ internal sealed unsafe class TouchpadReader : NativeWindow, IDisposable
     {
         if (m.Msg == WM_INPUT && _registered)
         {
-            // An exception here would reach Application.ThreadException and stop the app; drop the report instead.
+            _ready.Clear();
+            // A malformed report must not stop the app: drop it. Only parsing is guarded; a listener's exception is
+            // not a parse error and goes to the app's handler like any other UI-thread failure.
             try { HandleWmInput(m.LParam); }
             catch (Exception e) { Log.Error("Touchpad input could not be parsed.", e); }
+            base.WndProc(ref m); // DefWindowProc cleans up WM_INPUT
+            foreach (var frame in _ready.ToArray()) Frame?.Invoke(frame);
+            _ready.Clear();
+            return;
         }
-        base.WndProc(ref m); // DefWindowProc cleans up WM_INPUT
+        base.WndProc(ref m);
     }
 
     private void HandleWmInput(nint lParam)
@@ -305,12 +313,12 @@ internal sealed unsafe class TouchpadReader : NativeWindow, IDisposable
         // Same count, different fingers (one lifted and another landed between frames): report a lift first, so
         // the recognizer ends the gesture instead of reading the centroid jump as a slide.
         if (dev.Ids.IsBreak(ids))
-            Frame?.Invoke(new TouchFrame(_clock.Elapsed.TotalMilliseconds, 0, dev.LastX, dev.LastY));
+            _ready.Add(new TouchFrame(_clock.Elapsed.TotalMilliseconds, 0, dev.LastX, dev.LastY));
         if (down > 0)
         {
             dev.LastX = Math.Clamp((sumX / down - dev.XMin) / (dev.XMax - dev.XMin), 0, 1);
             dev.LastY = Math.Clamp((sumY / down - dev.YMin) / (dev.YMax - dev.YMin), 0, 1);
         }
-        Frame?.Invoke(new TouchFrame(_clock.Elapsed.TotalMilliseconds, down, dev.LastX, dev.LastY));
+        _ready.Add(new TouchFrame(_clock.Elapsed.TotalMilliseconds, down, dev.LastX, dev.LastY));
     }
 }

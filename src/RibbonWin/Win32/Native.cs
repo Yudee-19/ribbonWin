@@ -82,6 +82,8 @@ internal static unsafe class Native
 
     // Hotkeys
     public const int WM_HOTKEY = 0x0312;
+    public const int WM_QUIT = 0x0012;
+    public const uint PM_NOREMOVE = 0x0000;
     public const uint MOD_NOREPEAT = 0x4000;
 
     public const uint GA_ROOT = 2;
@@ -105,6 +107,17 @@ internal static unsafe class Native
     public struct POINT
     {
         public int X, Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MSG
+    {
+        public nint hwnd;
+        public uint message;
+        public nint wParam, lParam;
+        public uint time;
+        public POINT pt;
+        public uint lPrivate;
     }
 
     public delegate void WinEventProc(nint hook, uint evt, nint hwnd, int idObject, int idChild, uint threadId, uint timeMs);
@@ -346,6 +359,18 @@ internal static unsafe class Native
 
     [DllImport("user32.dll")]
     public static extern bool UnhookWindowsHookEx(nint hook);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern int GetMessage(out MSG msg, nint hwnd, uint filterMin, uint filterMax);
+
+    [DllImport("user32.dll")]
+    public static extern bool PeekMessage(out MSG msg, nint hwnd, uint filterMin, uint filterMax, uint remove);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool PostThreadMessage(uint threadId, int msg, nint wParam, nint lParam);
+
+    [DllImport("kernel32.dll")]
+    public static extern uint GetCurrentThreadId();
 
     [DllImport("user32.dll")]
     public static extern nint CallNextHookEx(nint hook, int code, nint wParam, nint lParam);

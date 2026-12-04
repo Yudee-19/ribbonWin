@@ -34,6 +34,7 @@ internal sealed partial class TilingController
         FollowDesktopMoves();
         AdoptUnknownOnCurrentDesktop();
         RelayoutAll();
+        UpdateSlidableAreas(Monitors.All()); // a desktop with no strips requests no layout
     }
 
     /// <summary>
@@ -57,6 +58,7 @@ internal sealed partial class TilingController
         Log.Info($"Display change: {monitors.Count} monitors, {changed.Count} strips re-keyed.");
         foreach (var key in changed) RequestLayout(key); // other desktops' keys only refresh the state file
         RelayoutAll();
+        UpdateSlidableAreas(monitors);
     }
 
     /// <summary>

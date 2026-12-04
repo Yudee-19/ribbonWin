@@ -38,19 +38,19 @@ internal static class KeySender
     /// <summary>LWin down, key down, key up, LWin up, in one SendInput call so nothing interleaves.</summary>
     private static void WinPlus(ushort vk)
     {
-        INPUT[] inputs =
-        [
-            Key(VK_LWIN, KEYEVENTF_EXTENDEDKEY),
-            Key(vk, 0),
-            Key(vk, KEYEVENTF_KEYUP),
-            Key(VK_LWIN, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP),
-        ];
+        KeyStroke[] strokes = [new(VK_LWIN, false), new(vk, false), new(vk, true), new(VK_LWIN, true)];
+        var inputs = strokes.Select(ToInput).ToArray();
         uint sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
         if (sent == inputs.Length) return;
         Log.Error($"SendInput sent {sent} of {inputs.Length} key events (error {Marshal.GetLastWin32Error()}).");
-        // Never leave Win logically held down.
-        if (sent > 0) SendInput(1, [Key(VK_LWIN, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP)], Marshal.SizeOf<INPUT>());
+        // Never leave a key logically held down: release whatever the sent part pressed, last pressed first.
+        var release = KeyRelease.StillDown(strokes, (int)sent).Select(k => ToInput(new KeyStroke(k, Up: true))).ToArray();
+        if (release.Length > 0 && SendInput((uint)release.Length, release, Marshal.SizeOf<INPUT>()) != release.Length)
+            Log.Error($"Releasing {release.Length} held key(s) failed (error {Marshal.GetLastWin32Error()}).");
     }
+
+    private static INPUT ToInput(KeyStroke k) =>
+        Key(k.Vk, (k.Vk == VK_LWIN ? KEYEVENTF_EXTENDEDKEY : 0) | (k.Up ? KEYEVENTF_KEYUP : 0));
 
     private static INPUT Key(ushort vk, uint flags) => new() { type = INPUT_KEYBOARD, wVk = vk, dwFlags = flags };
 }

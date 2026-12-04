@@ -73,6 +73,7 @@ internal sealed partial class TilingController : IDisposable
         if (Paused) return;
         Paused = true;
         RestoreAll();
+        UpdateSlidableAreas([]);
         Log.Info("Paused.");
         RaisePausedChanged();
     }
@@ -342,10 +343,16 @@ internal sealed partial class TilingController : IDisposable
         var monitor = match is not null && monitors.Any(m => m.DevicePath == match.Monitor)
             ? match.Monitor
             : Monitors.ForWindow(hwnd).DevicePath;
-        if (maximized) _mover.Unmaximize(hwnd);
+        // Restored from minimized: back into its remembered slot if its strip is still here (same desktop, monitor present).
+        if (match is null && _workspace.SlotOf(hwnd) is { } slot && slot.Key.Desktop == facts.DesktopId
+            && monitors.Any(m => m.DevicePath == slot.Key.Monitor))
+            monitor = slot.Key.Monitor;
 
         var key = new StripKey(facts.DesktopId, monitor);
-        _workspace.Add(hwnd, key, match?.Width ?? _settings.DefaultWidth, afterFocused);
+        bool restored = match is null && _workspace.TryRestore(hwnd, key, maximized);
+        // A column that was maximized in the strip comes back maximized; anything else is un-maximized to tile it.
+        if (maximized && !(restored && _workspace.Find(hwnd)?.Column.IsMaximized == true)) _mover.Unmaximize(hwnd);
+        if (!restored) _workspace.Add(hwnd, key, match?.Width ?? _settings.DefaultWidth, afterFocused);
         // After a crash while undocked: keep the home monitor, so the window goes back when that monitor returns.
         if (match?.HomeMonitor is { } home) _workspace.SeedHome(hwnd, home, match.Order);
         RequestLayout(key);
@@ -371,8 +378,10 @@ internal sealed partial class TilingController : IDisposable
                 OnGone(hwnd, destroyed: true);
                 break;
             case EventHooks.ObjectHide:
-            case EventHooks.MinimizeStart:
                 OnGone(hwnd, destroyed: false);
+                break;
+            case EventHooks.MinimizeStart:
+                OnGone(hwnd, destroyed: false, minimized: true);
                 break;
             case EventHooks.ObjectCloaked:
                 // Moved to another desktop (Task View) while we stay here: it leaves this strip now.
@@ -401,10 +410,13 @@ internal sealed partial class TilingController : IDisposable
         }
     }
 
-    private void OnGone(nint hwnd, bool destroyed)
+    /// <param name="minimized">The window was minimized: it keeps its slot (see <see cref="Workspace.Minimize"/>) and
+    /// goes back there when restored.</param>
+    private void OnGone(nint hwnd, bool destroyed, bool minimized = false)
     {
         if (destroyed)
         {
+            _workspace.Forget(hwnd); // a minimized window's slot
             // The handle may be reused by a new window, so forget everything about it.
             _originals.Remove(hwnd);
             _names.Remove(hwnd);
@@ -418,7 +430,8 @@ internal sealed partial class TilingController : IDisposable
         if (!destroyed && (_query.CloakOf(hwnd) & CloakKind.Shell) != 0 && _desktops.DesktopOf(hwnd) != _currentDesktop) return;
 
         bool wasFocused = found.Strip.Focused?.Hwnd == hwnd;
-        _workspace.Remove(hwnd);
+        if (minimized) _workspace.Minimize(hwnd);
+        else _workspace.Remove(hwnd);
         RequestLayout(found.Key);
         if (wasFocused && found.Key.Desktop == _currentDesktop && found.Strip.Focused is { } next
             && ShouldHandFocusTo(next.Hwnd, hwnd, found.Key))
@@ -572,6 +585,7 @@ internal sealed partial class TilingController : IDisposable
             var edges = StripEdges.For(monitor.Bounds, allBounds, _settings.Gap);
             ApplyLayout(strip, Layout.Compute(strip, monitor.WorkArea, _layout, edges));
         }
+        UpdateSlidableAreas(monitors);
 
         // Every workspace change ends in a layout request, so this is where the state file is refreshed.
         _saveTimer.Stop();

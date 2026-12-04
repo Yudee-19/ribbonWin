@@ -4,10 +4,19 @@ public readonly record struct StripKey(Guid Desktop, string Monitor);
 
 public sealed record Located(StripKey Key, Strip Strip, Column Column);
 
+/// <summary>Where a minimized window was: its strip, width and maximized state.</summary>
+public sealed record MinimizedSlot(StripKey Key, double Width, bool IsMaximized);
+
 public sealed class Workspace
 {
     private readonly Dictionary<StripKey, Strip> _strips = new();
     private readonly Dictionary<nint, (Guid Desktop, string Monitor, int Index)> _homes = new();
+    private readonly Dictionary<nint, MinimizedSlot> _minimized = new();
+    /// <summary>
+    /// Per strip, its order including minimized windows, as of the last minimize or restore. A minimized window stays
+    /// anchored after the window that preceded it here, so restoring in any order rebuilds the original order.
+    /// </summary>
+    private readonly Dictionary<StripKey, List<nint>> _orders = new();
 
     public IReadOnlyDictionary<StripKey, Strip> Strips => _strips;
 
@@ -31,6 +40,7 @@ public sealed class Workspace
     public void Add(nint hwnd, StripKey key, double width, bool afterFocused)
     {
         if (Find(hwnd) is not null) return;
+        _minimized.Remove(hwnd); // adopted anew: its old slot no longer applies
         var strip = GetOrCreate(key);
         var column = new Column(hwnd, width);
         if (afterFocused) strip.InsertAfterFocused(column);
@@ -39,9 +49,77 @@ public sealed class Workspace
 
     public bool Remove(nint hwnd)
     {
+        _minimized.Remove(hwnd);
+        return RemoveColumn(hwnd);
+    }
+
+    /// <summary>
+    /// Takes a window that was minimized out of its strip, remembering its slot (strip, place, width, maximized) until
+    /// <see cref="TryRestore"/>, <see cref="Forget"/>, <see cref="Remove"/> or <see cref="Add"/>. False if unknown.
+    /// </summary>
+    public bool Minimize(nint hwnd)
+    {
+        if (Find(hwnd) is not { } found) return false;
+        _orders[found.Key] = MergedOrder(found.Key, found.Strip);
+        _minimized[hwnd] = new MinimizedSlot(found.Key, found.Column.Width, found.Column.IsMaximized);
+        return RemoveColumn(hwnd);
+    }
+
+    public MinimizedSlot? SlotOf(nint hwnd) => _minimized.GetValueOrDefault(hwnd);
+
+    /// <summary>Drops a minimized window's slot (destroyed, or its handle can't be trusted any more).</summary>
+    public void Forget(nint hwnd) => _minimized.Remove(hwnd);
+
+    /// <summary>
+    /// Puts a restored window back into its remembered slot in <paramref name="key"/>, focused: after the nearest
+    /// window that preceded it (minimized ones included), so any restore order gives back the original order. False,
+    /// with the slot dropped, if it has none, it belongs to another strip, or that strip no longer exists; the caller
+    /// then adds it like a new window. The column stays maximized only if it was and <paramref name="maximizedNow"/>.
+    /// </summary>
+    public bool TryRestore(nint hwnd, StripKey key, bool maximizedNow)
+    {
+        if (!_minimized.TryGetValue(hwnd, out var slot)) return false;
+        if (Find(hwnd) is not null || slot.Key != key || !_strips.TryGetValue(key, out var strip))
+        {
+            _minimized.Remove(hwnd);
+            return false;
+        }
+        var order = MergedOrder(key, strip);
+        _orders[key] = order;
+        _minimized.Remove(hwnd);
+        var present = strip.Columns.Select(c => c.Hwnd).ToHashSet();
+        int index = order.TakeWhile(h => h != hwnd).Count(present.Contains);
+        strip.Insert(new Column(hwnd, slot.Width) { IsMaximized = slot.IsMaximized && maximizedNow }, index, focus: true);
+        return true;
+    }
+
+    private bool RemoveColumn(nint hwnd)
+    {
         _homes.Remove(hwnd);
         var found = Find(hwnd);
         return found is not null && found.Strip.Remove(hwnd);
+    }
+
+    /// <summary>
+    /// The strip's columns in their current order, with this strip's minimized windows from the last remembered order
+    /// put back right after the window that preceded them there (at the front if none did).
+    /// </summary>
+    private List<nint> MergedOrder(StripKey key, Strip strip)
+    {
+        var result = strip.Columns.Select(c => c.Hwnd).ToList();
+        if (!_orders.TryGetValue(key, out var old)) return result;
+        int insertAt = 0;
+        foreach (var hwnd in old)
+        {
+            int at = result.IndexOf(hwnd);
+            if (at < 0 && _minimized.TryGetValue(hwnd, out var slot) && slot.Key == key)
+            {
+                result.Insert(insertAt, hwnd);
+                at = insertAt;
+            }
+            if (at >= 0) insertAt = at + 1;
+        }
+        return result;
     }
 
     public void MoveToStrip(nint hwnd, StripKey target)

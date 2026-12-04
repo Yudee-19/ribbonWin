@@ -25,12 +25,19 @@ internal sealed class SlideSession(StripKey key, Rect workArea, StripEdges edges
 internal sealed partial class TilingController
 {
     private SlideSession? _slide;
+    private IReadOnlyList<Rect> _slidable = [];
 
     /// <summary>Raised after Pause and Resume.</summary>
     public event Action? PausedChanged;
 
-    /// <summary>Raised when any non-shell window (managed or not) gets the foreground.</summary>
-    public event Action? WindowActivated;
+    /// <summary>Raised when any non-shell window (managed or not) gets the foreground; carries that window.</summary>
+    public event Action<nint>? WindowActivated;
+
+    /// <summary>Bounds of the monitors whose current-desktop strip can slide now (empty while paused).</summary>
+    public IReadOnlyList<Rect> SlidableAreas => _slidable;
+
+    /// <summary>Raised on the UI thread when <see cref="SlidableAreas"/> changes.</summary>
+    public event Action<IReadOnlyList<Rect>>? SlidableAreasChanged;
 
     /// <summary>
     /// Starts sliding the strip under the cursor on the current desktop. False if paused, the strip is empty, or
@@ -80,25 +87,38 @@ internal sealed partial class TilingController
 
     /// <summary>
     /// Ends the slide: the strip keeps <paramref name="offset"/>, the column picked by <see cref="SettleTarget"/> is focused
-    /// and activated, and normal layout resumes. The strip is re-read, since windows may have changed mid-slide.
+    /// and activated (unless <paramref name="focus"/> is false: the user activated a window mid-slide and keeps it), and
+    /// normal layout resumes. The strip is re-read, since windows may have changed mid-slide.
     /// </summary>
-    public void EndSlide(SlideSession s, double offset, int focusIndex)
+    /// <returns>The window activated, or 0.</returns>
+    public nint EndSlide(SlideSession s, double offset, int focusIndex, bool focus)
     {
         bool live = IsLive(s, out var strip);
-        if (_slide != s) return;
+        if (_slide != s) return 0;
         _slide = null;
-        if (Paused) return;
+        if (Paused) return 0;
+        nint activated = 0;
         if (live && strip!.Columns.Count > 0)
         {
             int max = Layout.MaxScroll(strip, s.WorkArea, _layout);
             strip.ScrollOffset = (int)Math.Round(Carousel.Clamp(offset, max), MidpointRounding.AwayFromZero);
+            if (!focus)
+            {
+                RequestLayout(s.Key);
+                return 0;
+            }
             nint target = focusIndex >= 0 && focusIndex < s.SettleColumns.Count ? s.SettleColumns[focusIndex] : 0;
             if (strip.IndexOf(target) < 0) // gone since the release: the column nearest the center now
                 target = strip.Columns[Math.Max(0, Settle(strip, s, strip.ScrollOffset, 0, max).FocusIndex)].Hwnd;
             strip.Focus(target);
-            if (!_query.IsMinimized(target) && !_query.IsHung(target)) _mover.Activate(target);
+            if (!_query.IsMinimized(target) && !_query.IsHung(target))
+            {
+                _mover.Activate(target);
+                activated = target;
+            }
         }
         RequestLayout(s.Key);
+        return activated;
     }
 
     /// <summary>Drops the slide without settling; the strip goes back to a normal layout at its own scroll offset.</summary>
@@ -147,6 +167,23 @@ internal sealed partial class TilingController
 
     private void RaiseActivated(nint hwnd)
     {
-        if (hwnd != 0 && !IsShellWindow(hwnd)) WindowActivated?.Invoke();
+        if (hwnd != 0 && !IsShellWindow(hwnd)) WindowActivated?.Invoke(hwnd);
+    }
+
+    /// <summary>
+    /// Recomputes which monitors' current-desktop strips can slide (the Alt+wheel hook swallows only there) and raises
+    /// <see cref="SlidableAreasChanged"/> if that changed.
+    /// </summary>
+    private void UpdateSlidableAreas(IReadOnlyList<MonitorInfo> monitors)
+    {
+        var areas = new List<Rect>();
+        if (!Paused)
+            foreach (var m in monitors)
+                if (_workspace.Strips.TryGetValue(new StripKey(_currentDesktop, m.DevicePath), out var strip)
+                    && strip.Columns.Count > 0 && Layout.MaxScroll(strip, m.WorkArea, _layout) > 0)
+                    areas.Add(m.Bounds);
+        if (areas.SequenceEqual(_slidable)) return;
+        _slidable = areas;
+        SlidableAreasChanged?.Invoke(areas);
     }
 }

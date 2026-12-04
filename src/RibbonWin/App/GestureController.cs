@@ -8,9 +8,10 @@ namespace RibbonWin.App;
 /// <summary>
 /// Three-finger touchpad gestures and Alt+scroll. Left/right slides the strip under the cursor live and settles on a
 /// column when released; up opens Task View (or restores the windows right after a down); down shows the desktop.
-/// Everything runs on the UI thread: touchpad frames arrive as window messages, wheel events are posted to the UI
-/// context, and the frame timer is a WinForms timer. While paused or with <c>gestures: false</c>, raw input is
-/// unregistered and the mouse hook is uninstalled.
+/// Everything here runs on the UI thread: touchpad frames arrive as window messages, wheel events are posted to the UI
+/// context by the hook's own thread, and the frame timer is a WinForms timer. While paused or with
+/// <c>gestures: false</c>, raw input is unregistered and the mouse hook is uninstalled. While Windows' own three-finger
+/// swipes are on, touch slides and up/down are skipped (both would act); Alt+scroll still works.
 /// </summary>
 internal sealed class GestureController : IDisposable
 {
@@ -25,10 +26,14 @@ internal sealed class GestureController : IDisposable
     /// <summary>After our Win+D, the foreground changes it causes (the desktop, a stray window) aren't "the user activated a window".</summary>
     private const long ShowDesktopQuietMs = 500;
     /// <summary>
-    /// A touch slide with no touchpad frame at all for this long lost its lift (e.g. the secure desktop took input):
-    /// settle it. Precision Touchpads keep reporting while fingers rest, so this is silence, not stillness.
+    /// A touch slide with no touchpad frame at all for this long lost its lift (e.g. the secure desktop took input, or
+    /// a pad that stops reporting while fingers rest): settle it, and ignore the touchpad until every finger lifts.
     /// </summary>
     private const double TouchSilenceMs = 1000;
+    /// <summary>How long a read of Windows' own swipe setting is trusted (it's read when a swipe starts).</summary>
+    private const long SwipeSettingCacheMs = 2000;
+    /// <summary>The activation our own settle causes may arrive after the next slide began; it isn't the user's.</summary>
+    private const long OwnActivationMs = 500;
 
     private enum Mode { Idle, Dragging, Settling }
 
@@ -50,6 +55,18 @@ internal sealed class GestureController : IDisposable
     private double _settleFrom, _settleTo, _settleStartMs;
     private int _settleFocus = -1;
     private long _ignoreActivationUntil;
+    /// <summary>The user (or an app) activated a window during this slide: the settle leaves focus there.</summary>
+    private bool _userActivated;
+    private nint _ownActivation;
+    private long _ownActivationAt = long.MinValue / 2;
+    private bool _windowsSwipesOn, _conflictRaised;
+    private long _swipeSettingReadAt = long.MinValue / 2;
+
+    /// <summary>
+    /// Raised once per run, on the first swipe skipped because Windows' own three-finger swipes are on (the tray shows
+    /// its reminder then, unless it did at startup).
+    /// </summary>
+    public event Action? WindowsSwipesConflict;
 
     /// <param name="context">The UI thread's WinForms SynchronizationContext (the mouse hook posts to it).</param>
     public GestureController(TilingController tiler, Settings settings, SynchronizationContext context)
@@ -61,6 +78,7 @@ internal sealed class GestureController : IDisposable
         _timer.Tick += (_, _) => OnTick();
         _tiler.PausedChanged += Refresh;
         _tiler.WindowActivated += OnWindowActivated;
+        _tiler.SlidableAreasChanged += OnSlidableAreasChanged;
     }
 
     /// <summary>Turns gestures on (if enabled and not paused). Call once the message loop runs, so the mouse hook is pumped.</summary>
@@ -82,6 +100,7 @@ internal sealed class GestureController : IDisposable
         _disposed = true;
         _tiler.PausedChanged -= Refresh;
         _tiler.WindowActivated -= OnWindowActivated;
+        _tiler.SlidableAreasChanged -= OnSlidableAreasChanged;
         Refresh(); // turns everything off
         _reader.Dispose();
         _timer.Dispose();
@@ -98,8 +117,10 @@ internal sealed class GestureController : IDisposable
             _recognizer = new GestureRecognizer(); // no half-finished gesture from before a pause
             _vertical = new VerticalSwipe(); // a down before the pause says nothing about the desktop now
             bool touchpad = _reader.Start();
-            _wheel = new WheelHook(_context) { Enabled = true };
+            _wheel = new WheelHook(_context);
+            _wheel.SetSlidableAreas(_tiler.SlidableAreas);
             _wheel.Scrolled += OnScrolled;
+            _wheel.Enabled = true;
             Log.Info(touchpad ? "Gestures on." : "Gestures on (no Precision Touchpad: Alt+scroll only).");
         }
         else
@@ -123,7 +144,7 @@ internal sealed class GestureController : IDisposable
             switch (e)
             {
                 case SlideStarted:
-                    StartSlide(fromWheel: false);
+                    if (!SkipForWindowsSwipes()) StartSlide(fromWheel: false);
                     break;
                 case SlideMoved m when _mode == Mode.Dragging && !_fromWheel && _session is { } s:
                     // Fingers left (negative) move the content left, so the offset grows.
@@ -131,6 +152,8 @@ internal sealed class GestureController : IDisposable
                     break;
                 case SlideEnded end when _mode == Mode.Dragging && !_fromWheel && _session is { } s:
                     Release(-end.VelocityX * s.WorkWidth * _settings.GestureSensitivity);
+                    break;
+                case SwipedUp or SwipedDown when SkipForWindowsSwipes():
                     break;
                 case SwipedUp:
                     if (_vertical.OnUp() == VerticalAction.RestoreWindows) KeySender.WinD();
@@ -156,10 +179,43 @@ internal sealed class GestureController : IDisposable
         MoveBy(px);
     }
 
-    private void OnWindowActivated()
+    private void OnWindowActivated(nint hwnd)
     {
+        if (_mode != Mode.Idle && !IsOwnActivation(hwnd)) _userActivated = true;
         if (Environment.TickCount64 < _ignoreActivationUntil) return;
         _vertical.OnWindowActivated();
+    }
+
+    /// <summary>RibbonWin's own windows, and the window our last settle activated (its event can arrive late).</summary>
+    private bool IsOwnActivation(nint hwnd)
+    {
+        if (hwnd == _ownActivation && Environment.TickCount64 - _ownActivationAt < OwnActivationMs) return true;
+        Native.GetWindowThreadProcessId(hwnd, out uint pid);
+        return pid == (uint)Environment.ProcessId;
+    }
+
+    private void OnSlidableAreasChanged(IReadOnlyList<Rect> areas) => _wheel?.SetSlidableAreas(areas);
+
+    /// <summary>
+    /// True (and the swipe is dropped) while Windows' own three-finger swipes are on: Windows acts on the same swipe,
+    /// and our Win+Tab / Win+D or slide would undo or double it. Read from the registry at most every 2 s.
+    /// </summary>
+    private bool SkipForWindowsSwipes()
+    {
+        long now = Environment.TickCount64;
+        if (now - _swipeSettingReadAt >= SwipeSettingCacheMs)
+        {
+            _windowsSwipesOn = KeySender.WindowsThreeFingerSwipesEnabled();
+            _swipeSettingReadAt = now;
+        }
+        if (!_windowsSwipesOn) return false;
+        if (!_conflictRaised)
+        {
+            _conflictRaised = true;
+            Log.Info("Windows' own three-finger swipes are on; skipping RibbonWin's touch swipes and slides.");
+            WindowsSwipesConflict?.Invoke();
+        }
+        return true;
     }
 
     // ---- Slide ----
@@ -172,6 +228,7 @@ internal sealed class GestureController : IDisposable
     private bool StartSlide(bool fromWheel)
     {
         if (_session is { } old && _mode != Mode.Idle && _tiler.IsElsewhere(old)) FinishNow();
+        if (_mode != Mode.Dragging) _userActivated = false; // a new drag: an earlier click is no longer the latest word
         if (_session is null || _mode == Mode.Idle)
         {
             if (!_tiler.BeginSlide(out var session)) return false;
@@ -214,8 +271,10 @@ internal sealed class GestureController : IDisposable
         if (_mode == Mode.Dragging && _fromWheel && now - _lastWheelMs > WheelReleaseMs) Release(0);
         if (_mode == Mode.Dragging && !_fromWheel && now - _lastFrameMs > TouchSilenceMs)
         {
-            Log.Info("Touchpad went silent mid-slide; settling.");
-            _recognizer = new GestureRecognizer(); // its slide never ended: the next touch starts fresh
+            Log.Info("Touchpad went silent mid-slide; settling, and ignoring the touchpad until all fingers lift.");
+            // Its slide never ended. Fingers may still rest on the pad: frames resuming must not start a new gesture
+            // (a drift up or down would fire a swipe), so nothing counts until every finger lifts.
+            _recognizer.BlockUntilLift();
             Release(0);
         }
 
@@ -240,7 +299,7 @@ internal sealed class GestureController : IDisposable
         if (done)
         {
             Reset();
-            _tiler.EndSlide(s, _settleTo, _settleFocus);
+            End(s);
         }
     }
 
@@ -250,7 +309,17 @@ internal sealed class GestureController : IDisposable
         if (_session is not { } s) return;
         if (_mode == Mode.Dragging) Release(0);
         Reset();
-        _tiler.EndSlide(s, _settleTo, _settleFocus);
+        End(s);
+    }
+
+    private void End(SlideSession s)
+    {
+        if (_userActivated) Log.Info("A window was activated mid-slide; the settle leaves focus there.");
+        nint activated = _tiler.EndSlide(s, _settleTo, _settleFocus, focus: !_userActivated);
+        _userActivated = false;
+        if (activated == 0) return;
+        _ownActivation = activated;
+        _ownActivationAt = Environment.TickCount64;
     }
 
     /// <summary>Drops a slide in progress without settling (gestures turned off or paused).</summary>

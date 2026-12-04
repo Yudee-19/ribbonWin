@@ -173,3 +173,181 @@ public class WorkspaceTests
         Assert.Empty(ws.OnMonitorsChanged(Both, "LAPTOP"));
     }
 }
+
+public class MinimizedSlotTests
+{
+    private static readonly Guid D = Guid.Parse("00000000-0000-0000-0000-0000000000d1");
+    private static readonly StripKey Laptop = new(D, "LAPTOP");
+    private static readonly StripKey Ext = new(D, "EXT");
+    private static readonly string[] OnlyLaptop = ["LAPTOP"];
+
+    private static nint[] Hwnds(Strip s) => s.Columns.Select(c => c.Hwnd).ToArray();
+    private static double[] Widths(Strip s) => s.Columns.Select(c => c.Width).ToArray();
+
+    /// <summary>[1, 2, 3, 4] on the external monitor with distinct widths.</summary>
+    private static Workspace Four()
+    {
+        var ws = new Workspace();
+        ws.Add(1, Ext, 0.5, afterFocused: false);
+        ws.Add(2, Ext, 1.0 / 3, afterFocused: false);
+        ws.Add(3, Ext, 2.0 / 3, afterFocused: false);
+        ws.Add(4, Ext, 1.0, afterFocused: false);
+        return ws;
+    }
+
+    private static readonly nint[] Original = [1, 2, 3, 4];
+    private static readonly double[] OriginalWidths = [0.5, 1.0 / 3, 2.0 / 3, 1.0];
+
+    public static TheoryData<int[], int[]> MinimizeAndRestoreOrders => new()
+    {
+        { [1, 2, 3, 4], [4, 3, 2, 1] },
+        { [1, 2, 3, 4], [1, 2, 3, 4] },
+        { [4, 3, 2, 1], [1, 2, 3, 4] },
+        { [2, 4, 1, 3], [3, 1, 4, 2] },
+        { [3, 1, 4, 2], [2, 4, 3, 1] },
+        { [1, 3, 2, 4], [3, 1, 2, 4] },
+    };
+
+    [Theory]
+    [MemberData(nameof(MinimizeAndRestoreOrders))]
+    public void MinimizeAll_RestoreInAnyOrder_OriginalOrderAndWidths(int[] minimizeOrder, int[] restoreOrder)
+    {
+        var ws = Four();
+        foreach (var h in minimizeOrder) Assert.True(ws.Minimize(h));
+        Assert.Empty(ws.Strips[Ext].Columns);
+
+        foreach (var h in restoreOrder) Assert.True(ws.TryRestore(h, Ext, maximizedNow: false));
+
+        Assert.Equal(Original, Hwnds(ws.Strips[Ext]));
+        Assert.Equal(OriginalWidths, Widths(ws.Strips[Ext]));
+    }
+
+    [Fact]
+    public void AllPermutations_RoundTrip()
+    {
+        static IEnumerable<int[]> Perms(int[] items) => items.Length <= 1
+            ? [items]
+            : items.SelectMany(x => Perms(items.Where(y => y != x).ToArray()).Select(p => new[] { x }.Concat(p).ToArray()));
+
+        foreach (var down in Perms([1, 2, 3, 4]))
+        foreach (var up in Perms([1, 2, 3, 4]))
+        {
+            var ws = Four();
+            foreach (var h in down) ws.Minimize(h);
+            foreach (var h in up) ws.TryRestore(h, Ext, maximizedNow: false);
+            Assert.Equal(Original, Hwnds(ws.Strips[Ext]));
+        }
+    }
+
+    [Fact]
+    public void MinimizeMiddle_Restore_BackInItsSlot_Focused()
+    {
+        var ws = Four();
+        ws.Minimize(2);
+        Assert.Equal([1, 3, 4], Hwnds(ws.Strips[Ext]));
+        Assert.True(ws.TryRestore(2, Ext, maximizedNow: false));
+        Assert.Equal(Original, Hwnds(ws.Strips[Ext]));
+        Assert.Equal(1.0 / 3, ws.Strips[Ext].Columns[1].Width);
+        Assert.Equal(2, ws.Strips[Ext].Focused!.Hwnd);
+    }
+
+    [Fact]
+    public void MinimizeTwoSeparately_RestoreInAnyOrder_BothBackInSlots()
+    {
+        var ws = Four();
+        ws.Minimize(2);
+        ws.Minimize(4);
+        ws.TryRestore(4, Ext, false);
+        ws.TryRestore(2, Ext, false);
+        Assert.Equal(Original, Hwnds(ws.Strips[Ext]));
+    }
+
+    [Fact]
+    public void NewWindowWhileMinimized_SlotStaysNextToItsLeftNeighbour()
+    {
+        var ws = Four();
+        ws.Minimize(3);
+        ws.Add(5, Ext, 0.5, afterFocused: false); // appended: [1, 2, 4, 5]
+        ws.TryRestore(3, Ext, false);
+        Assert.Equal([1, 2, 3, 4, 5], Hwnds(ws.Strips[Ext]));
+    }
+
+    [Fact]
+    public void Maximized_KeptOnlyIfStillMaximized()
+    {
+        var ws = Four();
+        ws.Find(2)!.Column.IsMaximized = true;
+        ws.Find(3)!.Column.IsMaximized = true;
+        ws.Minimize(2);
+        ws.Minimize(3);
+        ws.TryRestore(2, Ext, maximizedNow: true);
+        ws.TryRestore(3, Ext, maximizedNow: false);
+        Assert.True(ws.Find(2)!.Column.IsMaximized);
+        Assert.False(ws.Find(3)!.Column.IsMaximized);
+    }
+
+    [Fact]
+    public void SlotOf_ReportsKeyAndIsDroppedByRestore()
+    {
+        var ws = Four();
+        ws.Minimize(2);
+        Assert.Equal(Ext, ws.SlotOf(2)!.Key);
+        ws.TryRestore(2, Ext, false);
+        Assert.Null(ws.SlotOf(2));
+        Assert.False(ws.TryRestore(2, Ext, false)); // no slot any more
+    }
+
+    [Fact]
+    public void Restore_AfterStripVanished_FallsBack()
+    {
+        var ws = Four();
+        ws.Add(9, Laptop, 0.5, afterFocused: false);
+        ws.Minimize(2);
+        ws.OnMonitorsChanged(OnlyLaptop, "LAPTOP"); // the EXT strip is gone
+        Assert.False(ws.TryRestore(2, Ext, false));
+        Assert.Null(ws.SlotOf(2));
+        Assert.Null(ws.Find(2));
+    }
+
+    [Fact]
+    public void Restore_IntoAnotherStrip_FallsBack()
+    {
+        var ws = Four();
+        ws.Add(9, Laptop, 0.5, afterFocused: false);
+        ws.Minimize(2);
+        Assert.False(ws.TryRestore(2, Laptop, false));
+        Assert.Null(ws.SlotOf(2));
+        Assert.Null(ws.Find(2));
+    }
+
+    [Fact]
+    public void Forget_DropsSlot()
+    {
+        var ws = Four();
+        ws.Minimize(2);
+        ws.Forget(2);
+        Assert.False(ws.TryRestore(2, Ext, false));
+    }
+
+    [Fact]
+    public void AddedElsewhere_DropsSlot()
+    {
+        var ws = Four();
+        ws.Minimize(2);
+        ws.Add(2, Laptop, 0.5, afterFocused: false);
+        Assert.Null(ws.SlotOf(2));
+        Assert.Equal(Laptop, ws.Find(2)!.Key);
+    }
+
+    [Fact]
+    public void Remove_DropsSlot()
+    {
+        var ws = Four();
+        ws.Minimize(2);
+        ws.Remove(2);
+        Assert.Null(ws.SlotOf(2));
+    }
+
+    [Fact]
+    public void Minimize_UnknownWindow_False() => Assert.False(Four().Minimize(42));
+}

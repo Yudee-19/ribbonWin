@@ -132,10 +132,13 @@ internal static class Program
         Console.WriteLine($"Listening for {Seconds} s. Use three fingers on the touchpad...");
 
         var recognizer = new GestureRecognizer();
-        int lastContacts = -1;
+        int lastContacts = -1, framesThisSecond = 0;
+        bool touchedThisSecond = false;
         reader.DeviceSeen += text => Console.WriteLine($"Touchpad device seen: {text}");
         reader.Frame += f =>
         {
+            framesThisSecond++;
+            if (f.Contacts > 0) touchedThisSecond = true;
             if (f.Contacts != lastContacts)
             {
                 Console.WriteLine($"{f.TimeMs,9:F1} ms  contacts={f.Contacts}  x={f.X:F3} y={f.Y:F3}");
@@ -144,6 +147,19 @@ internal static class Program
             foreach (var e in recognizer.Feed(f))
                 Console.WriteLine($"{f.TimeMs,9:F1} ms  {e}");
         };
+
+        // Frames per second while fingers are down: a pad that goes quiet while fingers rest shows as a drop here
+        // (RibbonWin settles a slide after 1 s without frames).
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        using var rate = new System.Windows.Forms.Timer { Interval = 1000 };
+        rate.Tick += (_, _) =>
+        {
+            if (touchedThisSecond || lastContacts > 0)
+                Console.WriteLine($"{clock.Elapsed.TotalSeconds,7:F0} s    frames/s={framesThisSecond}  contacts={lastContacts}");
+            framesThisSecond = 0;
+            touchedThisSecond = false;
+        };
+        rate.Start();
 
         using var timer = new System.Windows.Forms.Timer { Interval = Seconds * 1000 };
         timer.Tick += (_, _) => Application.ExitThread();

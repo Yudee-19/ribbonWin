@@ -27,6 +27,8 @@ internal sealed class TrayApp : ApplicationContext
     private readonly ToolStripMenuItem _startupItem;
     private Settings _settings;
     private bool _disposed;
+    /// <summary>The Windows-swipes reminder was shown this run (at startup or on the first skipped swipe).</summary>
+    private bool _swipeNoticeShown;
 
     /// <param name="settingsError">An error from loading settings at startup, shown as a balloon.</param>
     public TrayApp(Settings settings, string settingsPath, string statePath, string? settingsError)
@@ -40,6 +42,7 @@ internal sealed class TrayApp : ApplicationContext
         _controller = new TilingController(settings, _desktops, statePath);
         _gestures = new GestureController(_controller, settings, _context);
         _hotkeys.Pressed += _controller.OnHotkey;
+        _gestures.WindowsSwipesConflict += OnWindowsSwipesConflict;
 
         _pauseItem = new ToolStripMenuItem("Pause", null, (_, _) => TogglePause());
         _startupItem = new ToolStripMenuItem("Start with Windows", null, (_, _) => ToggleStartWithWindows());
@@ -156,9 +159,17 @@ internal sealed class TrayApp : ApplicationContext
     private static bool ShouldShowSwipeNotice(Settings settings) =>
         settings.Gestures && KeySender.WindowsThreeFingerSwipesEnabled() && TouchpadReader.IsPresent();
 
+    /// <summary>A swipe was skipped because Windows' own swipes are on: remind once, unless startup already did.</summary>
+    private void OnWindowsSwipesConflict()
+    {
+        if (_disposed || _swipeNoticeShown) return;
+        NotifySwipes(afterAnother: false);
+    }
+
     /// <summary>Once per run. After another balloon it waits for that one to time out, so neither replaces the other.</summary>
     private void NotifySwipes(bool afterAnother)
     {
+        _swipeNoticeShown = true;
         if (!afterAnother)
         {
             Notify("RibbonWin", SwipeNotice);

@@ -93,6 +93,17 @@ public sealed class GestureRecognizer
         return events;
     }
 
+    /// <summary>
+    /// Drops the gesture in progress without an event (the caller already ended it) and ignores every frame until all
+    /// fingers lift. For a slide whose frames stopped arriving: a hand still resting when they resume must not start
+    /// a new gesture (a vertical drift would fire a swipe).
+    /// </summary>
+    public void BlockUntilLift()
+    {
+        _samples.Clear();
+        _phase = Phase.Blocked;
+    }
+
     private void EndActive(List<GestureEvent> events, double tEnd)
     {
         if (_phase == Phase.Sliding) events.Add(new SlideEnded(Velocity(tEnd)));

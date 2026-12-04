@@ -111,17 +111,24 @@ public sealed class Strip
         else if (index <= FocusIndex) FocusIndex++;
     }
 
-    /// <summary>Removes a window. If it was a stack's top, the next one becomes the top; the removed column is left plain.</summary>
+    /// <summary>
+    /// Removes a window. If it was a stack's top, the next one becomes the top; the removed column is left plain. If it
+    /// was focused and in a stack, focus goes to the window above it (the new top if it was the top), which the stack
+    /// remembers; otherwise to the column now at its index (or the new last).
+    /// </summary>
     public bool Remove(nint hwnd)
     {
         int i = IndexOf(hwnd);
         if (i < 0) return false;
+        int start = GroupStart(i);
+        bool stacked = GroupEnd(start) - start > 1;
         var c = Detach(i);
         c.StackedOnPrevious = false;
         c.Owner = null;
         c.FocusStamp = 0;
         if (_columns.Count == 0) FocusIndex = -1;
         else if (i < FocusIndex) FocusIndex--;
+        else if (i == FocusIndex && stacked) SetFocus(i > start ? i - 1 : i);
         else if (i == FocusIndex) FocusIndex = Math.Min(i, _columns.Count - 1);
         return true;
     }

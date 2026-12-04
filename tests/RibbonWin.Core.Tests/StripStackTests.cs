@@ -123,6 +123,54 @@ public class StripStackTests
     }
 
     [Fact]
+    public void Remove_FocusedStackMember_FocusesWindowAbove()
+    {
+        var s = Make(5, 4);
+        s.StackIntoLeft(3);
+        s.StackIntoLeft(4);                  // [1] [2 3 4*] [5]
+        Assert.True(s.Remove(4));            // bottom: the one above, not the next column
+        Assert.Equal((nint)3, s.Focused!.Hwnd);
+        Assert.True(s.Remove(3));            // the last one under the top: the top
+        Assert.Equal((nint)2, s.Focused!.Hwnd);
+        Assert.Equal([false, false, false], Flags(s));
+    }
+
+    [Fact]
+    public void Remove_FocusedMiddleOfStack_FocusesWindowAbove_GroupRemembersIt()
+    {
+        var s = Make(5, 3);
+        s.StackIntoLeft(3);
+        s.StackIntoLeft(4);                  // [1] [2 3* 4] [5]
+        Assert.True(s.Remove(3));            // [1] [2* 4] [5]
+        Assert.Equal((nint)2, s.Focused!.Hwnd);
+        s.Focus(5);
+        Assert.Equal((nint)2, s.NeighborGroupWindow(-1));
+    }
+
+    [Fact]
+    public void Remove_FocusedTopOfStack_FocusesNewTop()
+    {
+        var s = Make(5, 2);
+        s.StackIntoLeft(3);
+        s.StackIntoLeft(4);                  // [1] [2* 3 4] [5]
+        Assert.True(s.Remove(2));            // [1] [3* 4] [5]
+        Assert.Equal((nint)3, s.Focused!.Hwnd);
+        Assert.Equal([false, false, true, false], Flags(s));
+    }
+
+    [Fact]
+    public void Remove_FocusedPlainColumn_KeepsExistingRule()
+    {
+        var s = Make(5, 1);
+        s.StackIntoLeft(3);                  // [1*] [2 3] [4] [5]
+        Assert.True(s.Remove(1));            // the column now at its index: the stack's top
+        Assert.Equal((nint)2, s.Focused!.Hwnd);
+        s.Focus(5);
+        Assert.True(s.Remove(5));            // last: the new last
+        Assert.Equal((nint)4, s.Focused!.Hwnd);
+    }
+
+    [Fact]
     public void Remove_DownToOne_IsPlainColumn()
     {
         var s = Make(3, 3);

@@ -15,7 +15,12 @@ public sealed record WindowState(
     string? HomeMonitor,
     int Order,
     double Width,
-    bool Tiled = true);
+    bool Tiled = true)
+{
+    /// <summary>Stacked under the window before it in its strip (see <see cref="Column.StackedOnPrevious"/>). Files
+    /// written before stacks have no such field and load as false: plain columns.</summary>
+    public bool StackedOnPrevious { get; init; }
+}
 
 public static class StateStore
 {

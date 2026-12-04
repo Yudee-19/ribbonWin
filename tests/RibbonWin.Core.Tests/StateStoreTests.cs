@@ -113,4 +113,34 @@ public sealed class StateStoreTests : IDisposable
             """);
         Assert.True(Assert.Single(StateStore.Load(PathIn("state.json"))).Tiled);
     }
+
+    [Fact]
+    public void StateStore_OldJsonWithoutFlag_LoadsFalse()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(PathIn("state.json"), """
+            [{"hwnd":5,"processName":"notepad","className":"Notepad","original":{"x":1,"y":2,"width":3,"height":4},
+              "wasMaximized":false,"desktop":"11111111-1111-1111-1111-111111111111","monitor":"m","homeMonitor":null,
+              "order":1,"width":0.5,"tiled":true}]
+            """);
+        var loaded = Assert.Single(StateStore.Load(PathIn("state.json")));
+        Assert.False(loaded.StackedOnPrevious);
+        Assert.Equal(1, loaded.Order);
+        Assert.False(Make().StackedOnPrevious); // the default for new records too
+    }
+
+    [Fact]
+    public void StateStore_RoundTripsFlag()
+    {
+        var path = PathIn("state.json");
+        var top = Make(1);
+        var stacked = Make(2) with { Order = 4, StackedOnPrevious = true };
+        StateStore.Save(path, [top, stacked]);
+
+        var loaded = StateStore.Load(path);
+        Assert.Equal([top, stacked], loaded.ToArray());
+        Assert.False(loaded[0].StackedOnPrevious);
+        Assert.True(loaded[1].StackedOnPrevious);
+        Assert.Contains("\"stackedOnPrevious\": true", File.ReadAllText(path));
+    }
 }

@@ -95,6 +95,9 @@ windows so the strip is wider than the screen.
       a three-finger slide does nothing.
 - [ ] Up and down: three fingers up opens Task View. Three fingers down shows the desktop, and up right after
       brings the windows back. Down, click a window, then up: Task View opens.
+- [ ] Down in Task View: three fingers up (Task View opens), then three fingers down: Task View closes and you are
+      back at the open windows exactly as before, nothing minimized. A further down then shows the desktop.
+      Up, click a window in Task View, then down: the desktop shows (normal down).
 - [ ] Down → up keeps the arrangement: with 4–5 columns of mixed widths (one scrolled off-screen), three
       fingers down then up. Every window returns in the same order with the same widths, on the same
       monitor, and the strip is not reshuffled around the focused column.

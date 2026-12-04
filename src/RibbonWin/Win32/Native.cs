@@ -44,6 +44,7 @@ internal static unsafe class Native
     public const byte VK_MENU = 0x12;
     public const ushort VK_TAB = 0x09;
     public const ushort VK_D = 0x44;
+    public const ushort VK_ESCAPE = 0x1B;
     public const ushort VK_LWIN = 0x5B;
     public const byte VK_UNASSIGNED = 0xFF; // injected so releasing Alt doesn't open the foreground app's menu bar
     public const uint KEYEVENTF_EXTENDEDKEY = 0x0001;

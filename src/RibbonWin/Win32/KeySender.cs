@@ -18,6 +18,18 @@ internal static class KeySender
     public static void WinD() => WinPlus(VK_D);
 
     /// <summary>
+    /// Closes Task View, back to the open windows. Escape rather than Win+Tab: if Task View was already closed some way
+    /// RibbonWin didn't see, Escape is harmless, while Win+Tab would open it again.
+    /// </summary>
+    public static void Escape()
+    {
+        INPUT[] inputs = [Key(VK_ESCAPE, 0), Key(VK_ESCAPE, KEYEVENTF_KEYUP)];
+        uint sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
+        if (sent == 1) SendInput(1, [inputs[1]], Marshal.SizeOf<INPUT>()); // never leave Escape held down
+        if (sent != inputs.Length) Log.Error($"SendInput sent {sent} of {inputs.Length} Escape events (error {Marshal.GetLastWin32Error()}).");
+    }
+
+    /// <summary>
     /// True when Windows' own three-finger swipes are on: HKCU ...\PrecisionTouchPad\ThreeFingerSlideEnabled is
     /// anything but an explicit 0 (<see cref="WindowsSwipeSetting.IsOn"/>). A missing key or value is Windows'
     /// default, which is on; so is a registry that can't be read.

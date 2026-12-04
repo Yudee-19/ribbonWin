@@ -156,16 +156,36 @@ internal sealed class GestureController : IDisposable
                 case SwipedUp or SwipedDown when SkipForWindowsSwipes():
                     break;
                 case SwipedUp:
-                    if (_vertical.OnUp() == VerticalAction.RestoreWindows) KeySender.WinD();
-                    else KeySender.WinTab();
+                    switch (_vertical.OnUp())
+                    {
+                        case VerticalAction.RestoreWindows:
+                            KeySender.WinD();
+                            break;
+                        case VerticalAction.TaskView:
+                            // Task View's own window taking focus must not count as the user activating something.
+                            _ignoreActivationUntil = Environment.TickCount64 + ShowDesktopQuietMs;
+                            KeySender.WinTab();
+                            break;
+                    }
                     break;
                 case SwipedDown:
-                    // Either way it's Win+D; only showing the desktop starts the quiet period (a second down that
-                    // brings the windows back clears it, so the restored window's activation counts as usual).
-                    _ignoreActivationUntil = _vertical.OnDown() == VerticalAction.ShowDesktop
-                        ? Environment.TickCount64 + ShowDesktopQuietMs
-                        : 0;
-                    KeySender.WinD();
+                    switch (_vertical.OnDown())
+                    {
+                        case VerticalAction.CloseTaskView:
+                            // Back to the open windows; focus returning to the previous window counts as usual.
+                            _ignoreActivationUntil = 0;
+                            KeySender.Escape();
+                            break;
+                        case VerticalAction.ShowDesktop:
+                            _ignoreActivationUntil = Environment.TickCount64 + ShowDesktopQuietMs;
+                            KeySender.WinD();
+                            break;
+                        default:
+                            // A second down brings the windows back; the restored window's activation counts as usual.
+                            _ignoreActivationUntil = 0;
+                            KeySender.WinD();
+                            break;
+                    }
                     break;
             }
         }

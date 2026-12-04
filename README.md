@@ -42,7 +42,7 @@ keeps running.
 |---|---|
 | Three fingers left / right | Slide the strip under the mouse pointer with your fingers. On release it settles on the nearest column (a quick flick goes one column further), then focuses the column nearest the screen center |
 | Three fingers up | Task View (Win+Tab). Right after a three-finger down, up brings the windows back instead |
-| Three fingers down | Show the desktop (Win+D) |
+| Three fingers down | Show the desktop (Win+D). In Task View, down closes Task View and goes back to the open windows instead |
 | Alt + mouse wheel (up/down or tilt) | Slide the strip under the pointer; it settles 150 ms after the last scroll. Scrolling without Alt is never touched, nor is Alt+scroll over a monitor whose strip can't slide |
 
 Alt+scroll is for a **mouse wheel**. On the touchpad use three fingers: in modern apps (browsers, VS Code,

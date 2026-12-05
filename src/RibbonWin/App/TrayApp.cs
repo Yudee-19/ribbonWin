@@ -67,6 +67,7 @@ internal sealed class TrayApp : ApplicationContext, IUiController
         // ui-state.json sits next to settings.json; Reset all settings never touches it (decision 5).
         _uiState = new UiStateFile(Path.Combine(Path.GetDirectoryName(settingsPath) ?? ".", "ui-state.json"), firstRun);
         _ui = new UiHost(this, onCrash, _uiState);
+        _gestures.SuppressPausedSwipes = () => _ui.WelcomeIsForeground;
         _tray = new TrayIcon(_ui.Theme, () =>
             (_controller.Paused, StatusText.Tooltip(_controller.Paused, _controller.TiledWindowCount, _controller.TiledMonitorCount)));
         _tray.Clicked += () => _ui.ToggleFlyout(Cursor.Position, _tray.IconRect());

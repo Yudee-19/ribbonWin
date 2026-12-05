@@ -153,8 +153,8 @@ The app switcher holds Alt only while your fingers are down: lifting, a touchpad
 pausing or resuming, a settings change and quitting all let go of it. Alt+scroll is off while paused, and with
 `nothing`, or `"gestures": false`, no touchpad input is read while paused.
 
-While paused, RibbonWin also lets go of its shortcuts so other apps get them back (for example Ctrl+Alt+↑ in
-VS Code); only Pause / resume (`togglePause`) stays. They are taken again on resume. If `togglePause` has no
+While paused, RibbonWin also lets go of its shortcuts so other apps get them back (for example Ctrl+Alt+← / →,
+VS Code's "move editor into the previous / next group"); only Pause / resume (`togglePause`) stays. They are taken again on resume. If `togglePause` has no
 shortcut, none is kept; the tray and Settings still resume.
 
 Windows' own three-finger swipes must be off for RibbonWin's to work: **Settings → Bluetooth & devices →
@@ -257,6 +257,10 @@ fingers are down. It moves no windows and sends no keys.
 - A window that is "Not responding" is not moved until it responds again.
 
 ## Known limits
+
+- Paused app switcher: if RibbonWin is ended from Task Manager (End task) while the switcher is open, Alt can stay
+  logically pressed until you tap Alt. An elevated (admin) window in front may also drop RibbonWin's Alt up for the
+  same reason three-finger up/down do nothing there; tap Alt if a key acts Alt-modified.
 
 - Elevated (admin) windows are not managed unless RibbonWin itself runs elevated. While one is in front,
   three-finger up and down do nothing (Windows blocks keys sent to it).

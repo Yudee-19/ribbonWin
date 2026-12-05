@@ -91,7 +91,7 @@
                 <StackPanel x:Name="Slide2" Visibility="Collapsed">
                     <TextBlock Style="{StaticResource RwTourTitle}" Text="Slide with three fingers" />
                     <TextBlock Style="{StaticResource RwTourLead}"
-                               Text="Swipe left or right to move along the strip, up for Task View, down for the desktop." />
+                               Text="Swipe left or right to move along the strip (after Start tiling), up for Task View, down for the desktop." />
                     <c:Illustration x:Name="Fingers" Height="120" Margin="0,16" CornerRadius="6" BorderThickness="1" ClipToBounds="True"
                             Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                             AutomationProperties.Name="Illustration: three fingers swiping left on a touchpad">

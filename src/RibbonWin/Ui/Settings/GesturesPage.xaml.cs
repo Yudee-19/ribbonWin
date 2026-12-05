@@ -52,9 +52,9 @@ internal partial class GesturesPage : WpfControls.UserControl, ISettingsPageView
             PausedCombo.SelectedIndex = _model.PausedSwipesIndex;
             // Paused swipes are three-finger gestures too: off with them.
             PausedRow.IsEnabled = _model.Gestures;
-            PausedRow.Text = _model.Gestures
-                ? "Like Windows' own swipes. Other apps get RibbonWin's shortcuts back, except Pause."
-                : "Turn on three-finger gestures to use this.";
+            // The shortcuts part holds either way: pausing frees them even with gestures off.
+            PausedRow.Text = (_model.Gestures ? "Like Windows' own swipes." : "Turn on three-finger gestures to use this.")
+                + " Other apps get RibbonWin's shortcuts back, except Pause.";
         }
         finally
         {

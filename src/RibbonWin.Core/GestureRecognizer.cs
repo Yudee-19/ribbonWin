@@ -12,15 +12,20 @@ public sealed record SlideEnded(double VelocityX) : GestureEvent;
 public sealed record SwipedUp : GestureEvent;
 public sealed record SwipedDown : GestureEvent;
 /// <summary>
-/// After a <see cref="SwipedUp"/> / <see cref="SwipedDown"/>, while the same fingers stay down: the change in pad
-/// fraction (Y grows downward) since the previous event. Only with <c>verticalMoves: true</c>.
+/// The gesture locked onto the vertical axis (fingers moved past the lock travel, up or down). Only with
+/// <c>verticalMoves: true</c>; the <see cref="SwipedUp"/> / <see cref="SwipedDown"/> still follows further on.
+/// </summary>
+public sealed record VerticalStarted(bool Up) : GestureEvent;
+/// <summary>
+/// After <see cref="VerticalStarted"/>, while the same fingers stay down: the change in pad fraction (Y grows
+/// downward) since the previous event. Only with <c>verticalMoves: true</c>.
 /// </summary>
 public sealed record VerticalMoved(double DeltaY) : GestureEvent;
 
 /// <summary>Turns touchpad frames into three-finger slide / swipe events. Pure logic, no I/O.</summary>
 /// <param name="verticalMoves">
-/// Also report <see cref="VerticalMoved"/> after an up/down swipe until the fingers lift (paused-mode volume steps).
-/// Off, a swipe is one event and the rest of the gesture is silent.
+/// Also report <see cref="VerticalStarted"/> at the vertical lock and <see cref="VerticalMoved"/> from then until the
+/// fingers lift (paused-mode volume steps). Off, a swipe is one event and the rest of the gesture is silent.
 /// </param>
 public sealed class GestureRecognizer(bool verticalMoves = false)
 {
@@ -34,6 +39,17 @@ public sealed class GestureRecognizer(bool verticalMoves = false)
     private Phase _phase = Phase.Idle;
     private double _startX, _startY, _lastX, _lastY;
     private readonly List<(double T, double X)> _samples = new();
+
+    /// <summary>
+    /// A fresh recognizer (with vertical moves) for a gesture mode that just began (pause, resume, settings). Fingers
+    /// still down from the previous mode are ignored until every finger lifts, so they can't start a gesture here.
+    /// </summary>
+    public static GestureRecognizer ForModeSwitch(bool fingersDown)
+    {
+        var r = new GestureRecognizer(verticalMoves: true);
+        if (fingersDown) r.BlockUntilLift();
+        return r;
+    }
 
     public IReadOnlyList<GestureEvent> Feed(TouchFrame f)
     {
@@ -93,6 +109,16 @@ public sealed class GestureRecognizer(bool verticalMoves = false)
                 return events;
             }
             _phase = Phase.Vertical;
+            if (verticalMoves)
+            {
+                events.Add(new VerticalStarted(Up: dy < 0));
+                _lastY = f.Y;
+            }
+        }
+        else if (_phase == Phase.Vertical && verticalMoves && f.Y != _lastY)
+        {
+            events.Add(new VerticalMoved(f.Y - _lastY));
+            _lastY = f.Y;
         }
 
         if (_phase == Phase.Sliding)
@@ -104,7 +130,6 @@ public sealed class GestureRecognizer(bool verticalMoves = false)
         {
             events.Add(dy < 0 ? new SwipedUp() : new SwipedDown());
             _phase = Phase.Done;
-            _lastY = f.Y;
         }
         return events;
     }

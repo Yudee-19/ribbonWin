@@ -230,4 +230,30 @@ public class PausedSwipeMapperTests
         Run(m, new SlideStarted(), new SlideMoved(0.03), new SlideEnded(0));
         Assert.Equal([K.VolumeUp], Run(m, new SwipedUp(), new VerticalMoved(-0.02)));
     }
+    [Fact]
+    public void Audio_VolumeStartsAtTheVerticalLock_AndTheSwipeAddsNoExtraStep()
+    {
+        var m = Mapper(PausedSwipes.Audio);
+        Assert.Equal([K.VolumeUp], Run(m, new VerticalStarted(Up: true)));
+        Assert.Empty(Run(m, new VerticalMoved(-0.05), new SwipedUp()));
+        Assert.Equal([K.VolumeUp], Run(m, new VerticalMoved(-0.02)));
+        Assert.Equal([K.VolumeDown], Run(m, new VerticalStarted(Up: false)));
+    }
+
+    [Fact]
+    public void SwitchApps_VerticalStarted_DoesNothing_SwipeStillActs()
+    {
+        var m = Mapper(PausedSwipes.SwitchApps);
+        Assert.Empty(Run(m, new VerticalStarted(Up: true), new VerticalMoved(-0.05)));
+        Assert.Equal([K.TaskView], Run(m, new SwipedUp()));
+    }
+
+    [Fact]
+    public void Audio_Cancel_ClearsVolume_NoStrayStepsAfter()
+    {
+        var m = Mapper(PausedSwipes.Audio);
+        Run(m, new VerticalStarted(Up: true));
+        Assert.Empty(m.Cancel());
+        Assert.Empty(Run(m, new VerticalMoved(-0.5), new VerticalMoved(0.5)));
+    }
 }

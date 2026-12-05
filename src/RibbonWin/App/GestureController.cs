@@ -60,6 +60,8 @@ internal sealed class GestureController : IDisposable
     private bool _tilingOn;
     /// <summary>Paused, with paused swipes on: touch frames go to <see cref="_paused"/>.</summary>
     private bool _pausedOn;
+    /// <summary>Contacts in the last touchpad frame (0 while raw input is off): fingers resting across a mode switch.</summary>
+    private int _lastContacts;
 
     private Mode _mode = Mode.Idle;
     private SlideSession? _session;
@@ -80,6 +82,12 @@ internal sealed class GestureController : IDisposable
     /// its reminder then, unless it did at startup).
     /// </summary>
     public event Action? WindowsSwipesConflict;
+
+    /// <summary>
+    /// True when paused swipes must send nothing right now (the welcome tour is in front: an Alt+Tab or Win+D there
+    /// would take the user away from it). Asked when a paused gesture starts.
+    /// </summary>
+    public Func<bool>? SuppressPausedSwipes { get; set; }
 
     /// <param name="context">The UI thread's WinForms SynchronizationContext (the mouse hook posts to it).</param>
     public GestureController(TilingController tiler, Settings settings, SynchronizationContext context)
@@ -158,7 +166,9 @@ internal sealed class GestureController : IDisposable
         CancelPaused();
         _tilingOn = tiling;
         _pausedOn = paused;
-        _recognizer = new GestureRecognizer(verticalMoves: true); // no half-finished gesture from the other mode
+        if (!tiling && !paused) _lastContacts = 0; // raw input goes off: no frame will say the fingers lifted
+        // No half-finished gesture from the other mode; fingers still resting count only once they all lift.
+        _recognizer = GestureRecognizer.ForModeSwitch(fingersDown: _lastContacts > 0);
         _vertical = new VerticalSwipe(); // a down before a pause says nothing about the desktop now
         _paused = new PausedSwipeMapper(_vertical) { Mode = _settings.PausedSwipes };
 
@@ -176,7 +186,8 @@ internal sealed class GestureController : IDisposable
         bool touchpad = _reader.Start();
         if (paused)
         {
-            Log.Info(touchpad ? $"Paused: three-finger swipes do \"{_settings.PausedSwipes}\"." : "Paused (no Precision Touchpad).");
+            var name = System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(_settings.PausedSwipes.ToString());
+            Log.Info(touchpad ? $"Paused: three-finger swipes do \"{name}\" (pausedSwipes)." : "Paused (no Precision Touchpad).");
             return;
         }
         if (_settings.AltWheel && _wheel is null) InstallWheel();
@@ -187,12 +198,13 @@ internal sealed class GestureController : IDisposable
 
     private void OnFrame(TouchFrame frame)
     {
+        _lastContacts = frame.Contacts;
         if (!_tilingOn && !_pausedOn) return;
         _lastFrameMs = Now;
         var events = _recognizer.Feed(frame);
         if (_pausedOn)
         {
-            OnPausedEvents(events);
+            OnPausedEvents(events, frame.Contacts);
             return;
         }
         foreach (var e in events)
@@ -251,14 +263,22 @@ internal sealed class GestureController : IDisposable
     // ---- Paused swipes ----
 
     /// <summary>Windows' own swipes, as <c>pausedSwipes</c> says (Windows' swipes being on skips them, as with tiling on).</summary>
-    private void OnPausedEvents(IReadOnlyList<GestureEvent> events)
+    private void OnPausedEvents(IReadOnlyList<GestureEvent> events, int contacts)
     {
         foreach (var e in events)
         {
-            // A gesture that never started (skipped) leaves the mapper idle: its moves and end do nothing.
-            if (e is SlideStarted or SwipedUp or SwipedDown && SkipForWindowsSwipes()) continue;
+            // A start that is skipped clears the mapper (no volume steps carried over): the rest of that gesture does
+            // nothing.
+            if (e is SlideStarted or VerticalStarted or SwipedUp or SwipedDown
+                && (SuppressPausedSwipes?.Invoke() == true || SkipForWindowsSwipes()))
+            {
+                CancelPaused();
+                continue;
+            }
             foreach (var key in _paused.On(e)) Send(key);
         }
+        // Fingers lifting (or a fourth finger) end a vertical gesture too; the recognizer has no event for that.
+        if (contacts != 3) CancelPaused();
         // The watchdog: a switcher whose lift never arrives must still let go of Alt.
         if (_paused.AltHeld) _timer.Start();
     }
@@ -329,7 +349,8 @@ internal sealed class GestureController : IDisposable
             _swipeSettingReadAt = now;
         }
         if (!_windowsSwipesOn) return false;
-        if (!_conflictRaised)
+        // The reminder is about RibbonWin's own swipes: a paused RibbonWin skipping its paused swipes says nothing.
+        if (!_conflictRaised && _tilingOn)
         {
             _conflictRaised = true;
             Log.Info("Windows' own three-finger swipes are on; skipping RibbonWin's touch swipes and slides.");

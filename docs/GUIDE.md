@@ -100,7 +100,7 @@ there is no Save button.
 | Page | What's there |
 |---|---|
 | **Strip** | A live preview, the gap between windows, the new-window width, the widths the resize shortcut steps through, and **Start with Windows** |
-| **Gestures** | Three-finger gestures on/off (with the touchpad check), the slide distance with a **Try it** area you can drag with the mouse, and **Alt + mouse wheel slides the strip** |
+| **Gestures** | Three-finger gestures on/off (with the touchpad check), the slide distance with a **Try it** area you can drag with the mouse, **When tiling is paused, three-finger swipes** (Windows' own choices, [6.4](#64-gestures-touchpad)), and **Alt + mouse wheel slides the strip** |
 | **Shortcuts** | Every action with its shortcut. Click one, press the new keys (Esc cancels). Keys another action uses, or that Windows keeps for itself, are refused right away; keys a well-known app uses (VS Code, JetBrains), and Ctrl + Alt keys that type a character on your keyboard (AltGr, e.g. Polish Ctrl + Alt + N types ń), are allowed with a warning; keys Windows refuses because another app holds them go back to the previous shortcut, which keeps working. **Reset all to defaults** at the bottom |
 | **Layouts** | The 7 layouts; click one to try it on your screen |
 | **Apps** | The apps with open windows. Turn an app off to keep it out of the strip (it stays where you put it); apps that can't be tiled (admin windows, fixed-size windows) say why |
@@ -196,7 +196,7 @@ three-finger gestures are off):
 | Do | You should see |
 |---|---|
 | Flyout → **Tiling on** switch (or **Ctrl+Alt+P**) | Every window goes back to where it was before RibbonWin; the strip stops sliding and three-finger swipes do what Windows' own would ([6.4](#64-gestures-touchpad)); the icon turns grey |
-| While paused, press a RibbonWin shortcut such as **Ctrl+Alt+↑** in VS Code | The app gets it (RibbonWin lets go of all its shortcuts while paused, except **Ctrl+Alt+P**) |
+| While paused, press a RibbonWin shortcut such as **Ctrl+Alt+←** in VS Code | The app gets it: VS Code moves the editor into the previous group (RibbonWin lets go of all its shortcuts while paused, except **Ctrl+Alt+P**) |
 | The switch again | Windows are tiled again |
 | Flyout → **Quit** | Everything is put back and the tray icon disappears |
 

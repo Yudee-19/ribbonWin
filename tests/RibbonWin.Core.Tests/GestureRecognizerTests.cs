@@ -231,4 +231,47 @@ public class GestureRecognizerTests
         r.BlockUntilLift();
         Assert.Empty(FeedAll(r, Path(3, 200, 5, 0.5, 0.4, 0.5, 0.1)));
     }
+    [Fact]
+    public void VerticalMoves_On_ReportsTheVerticalLock_ThenMovesFromIt()
+    {
+        var r = new GestureRecognizer(verticalMoves: true);
+        // 0.02 a frame up: the lock is at y=0.56 (dy -0.04 > 0.03), the swipe at y=0.5 (dy -0.1 > 0.08).
+        var ev = FeedAll(r, Path(3, 0, 5, 0.5, 0.6, 0.5, 0.5));
+        var start = Assert.IsType<VerticalStarted>(ev[0]);
+        Assert.True(start.Up);
+        int swipe = ev.FindIndex(e => e is SwipedUp);
+        Assert.True(swipe > 0);
+        // From the lock frame (0.56) to the last (0.5).
+        Assert.Equal(-0.06, ev.OfType<VerticalMoved>().Sum(m => m.DeltaY), 9);
+
+        r.Feed(new TouchFrame(100, 0, 0, 0));
+        var down = FeedAll(r, Path(3, 200, 2, 0.5, 0.5, 0.5, 0.54));
+        Assert.False(Assert.IsType<VerticalStarted>(Assert.Single(down)).Up);
+    }
+
+    [Fact]
+    public void VerticalMoves_Off_NoVerticalStarted()
+    {
+        var r = new GestureRecognizer();
+        Assert.Empty(FeedAll(r, Path(3, 0, 5, 0.5, 0.6, 0.5, 0.5)).OfType<VerticalStarted>());
+    }
+
+    [Fact]
+    public void ForModeSwitch_FingersDown_IgnoresThemUntilAllLift()
+    {
+        var r = GestureRecognizer.ForModeSwitch(fingersDown: true);
+        Assert.Empty(FeedAll(r, Path(3, 0, 10, 0.5, 0.5, 0.9, 0.5)));
+        Assert.Empty(FeedAll(r, Path(3, 200, 10, 0.5, 0.6, 0.5, 0.2)));
+        r.Feed(new TouchFrame(400, 0, 0, 0));
+        Assert.IsType<SlideStarted>(FeedAll(r, Path(3, 500, 10, 0.3, 0.5, 0.5, 0.5))[0]);
+    }
+
+    [Fact]
+    public void ForModeSwitch_NoFingers_StartsAtOnce_WithVerticalMoves()
+    {
+        var r = GestureRecognizer.ForModeSwitch(fingersDown: false);
+        Assert.IsType<SlideStarted>(FeedAll(r, Path(3, 0, 10, 0.3, 0.5, 0.5, 0.5))[0]);
+        r.Feed(new TouchFrame(200, 0, 0, 0));
+        Assert.IsType<VerticalStarted>(FeedAll(r, Path(3, 300, 5, 0.5, 0.6, 0.5, 0.5))[0]);
+    }
 }

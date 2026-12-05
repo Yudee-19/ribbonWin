@@ -20,8 +20,9 @@ public enum PausedKey
 /// <item>Switch apps: Alt down + Tab when a slide starts; Tab / Shift+Tab every further 12% of the pad's width (fingers
 /// right / left); Alt up when the slide ends. Up / down: <see cref="VerticalSwipe"/>.</item>
 /// <item>Switch desktops: Ctrl+Win+← / → once per slide, on its first move (fingers left: previous). Up / down: as above.</item>
-/// <item>Audio: previous / next track once per slide (fingers left: previous); volume up / down at the swipe, then one
-/// more every further 6% of the pad's height, following the fingers.</item>
+/// <item>Audio: previous / next track once per slide (fingers left: previous); volume up / down at the vertical lock
+/// (<see cref="VerticalStarted"/>, or the swipe if no lock was reported), then one more every further 6% of the pad's
+/// height, following the fingers.</item>
 /// </list>
 /// Alt is released whatever the mode is by then: on <see cref="SlideEnded"/>, on a new slide, and on <see cref="Cancel"/>.
 /// </summary>
@@ -88,6 +89,14 @@ public sealed class PausedSwipeMapper(VerticalSwipe vertical)
                 EndGesture(keys);
                 break;
 
+            case VerticalStarted v:
+                EndGesture(keys);
+                if (Mode == PausedSwipes.Audio) StartVolume(keys, v.Up);
+                break;
+
+            case SwipedUp or SwipedDown when Mode == PausedSwipes.Audio && _state == State.Volume:
+                break; // the volume already started at the vertical lock
+
             case SwipedUp or SwipedDown:
                 EndGesture(keys);
                 bool up = e is SwipedUp;
@@ -98,9 +107,7 @@ public sealed class PausedSwipeMapper(VerticalSwipe vertical)
                         if (ToKey(action) is { } key) keys.Add(key);
                         break;
                     case PausedSwipes.Audio:
-                        keys.Add(up ? PausedKey.VolumeUp : PausedKey.VolumeDown);
-                        _travel = 0;
-                        _state = State.Volume;
+                        StartVolume(keys, up);
                         break;
                 }
                 break;
@@ -115,14 +122,21 @@ public sealed class PausedSwipeMapper(VerticalSwipe vertical)
     }
 
     /// <summary>
-    /// Ends the gesture in progress without its normal end (watchdog, Pause / Resume, settings applied, quitting):
-    /// returns <see cref="PausedKey.AltUp"/> if Alt is held, and ignores the rest of the gesture.
+    /// Ends the gesture in progress without its normal end (watchdog, Pause / Resume, settings applied, quitting, a
+    /// start Windows' own swipes took, the fingers lifting): returns <see cref="PausedKey.AltUp"/> if Alt is held, and ignores the rest of the gesture.
     /// </summary>
     public IReadOnlyList<PausedKey> Cancel()
     {
         var keys = new List<PausedKey>();
         EndGesture(keys);
         return keys;
+    }
+
+    private void StartVolume(List<PausedKey> keys, bool up)
+    {
+        keys.Add(up ? PausedKey.VolumeUp : PausedKey.VolumeDown);
+        _travel = 0;
+        _state = State.Volume;
     }
 
     private void EndGesture(List<PausedKey> keys)

@@ -105,6 +105,9 @@ internal sealed class UiHost : IDisposable
         _settings.Activate();
     }
 
+    /// <summary>The welcome tour is open and is the foreground window (paused swipes send nothing then).</summary>
+    public bool WelcomeIsForeground => _welcome?.IsActive == true;
+
     /// <summary>
     /// Opens the welcome tour (at startup until it was seen, and from Help › Show the welcome tour again), or brings it
     /// forward when it is open. False only after shutdown began.

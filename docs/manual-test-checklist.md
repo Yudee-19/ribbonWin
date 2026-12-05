@@ -142,12 +142,17 @@ windows so the strip is wider than the screen.
       Switch desktops and show desktop / Change audio and volume; a change applies at once while paused (no
       restart) and is saved as `pausedSwipes`. Turn off Three-finger gestures: the dropdown is disabled with a hint.
       Narrator reads "When tiling is paused, three-finger swipes, combo box".
-- [ ] Shortcuts are freed while paused: pause, then in VS Code press Ctrl+Alt+↑ (add cursor above; set
-      focusUp back to Ctrl+Alt+Up first if you use the newer defaults) or any app's Ctrl+Alt+Shift+2: the app
-      gets it. Ctrl+Alt+P still resumes, and after resuming every RibbonWin shortcut works again. Settings ›
+- [ ] Shortcuts are freed while paused: pause, then in VS Code (two editor groups) press Ctrl+Alt+← / → (focusLeft
+      / focusRight's defaults; VS Code moves the editor into the previous / next group): VS Code gets it. Ctrl+Alt+P still resumes, and after resuming every RibbonWin shortcut works again. Settings ›
       Shortcuts shows no "taken by another app" warnings while paused. Record a new shortcut while paused: it is
       saved, and works after resuming.
-- [ ] Paused with Windows' own swipes on: only Windows acts (no double Alt+Tab, no extra Task View).
+- [ ] Paused with Windows' own swipes on: only Windows acts (no double Alt+Tab, no extra Task View, no stray volume
+      steps) and no "turn off Windows' swipes" reminder appears while paused.
+- [ ] Fingers resting across a switch: rest three fingers, press Ctrl+Alt+P with the other hand, then slide or move
+      up/down without lifting: nothing happens (no slide, no switcher, no Task View) until you lift all fingers.
+      The same when resuming.
+- [ ] Welcome tour (Help › Show the welcome tour again while paused): with the tour window in front, three-finger
+      swipes send nothing; click another window and they work again. Step 3 says "(after Start tiling)".
 - [ ] Balloon: turn Windows' three-finger swipes back on (Swipes: Switch apps and show desktop) and restart
       RibbonWin: a balloon asks you to turn them off. Set them to Nothing and restart: no balloon.
 - [ ] Windows' swipes on mid-run: with RibbonWin running (swipes off at start), turn Windows' swipes on and

@@ -12,10 +12,10 @@
     Values are plain text; the build escapes them for XML.
   -->
   <PropertyGroup>
-    <AppIdentityName>RibbonWin</AppIdentityName>
-    <AppIdentityPublisher>CN=RibbonWin Dev</AppIdentityPublisher>
+    <AppIdentityName>yudee.RibbonWin</AppIdentityName>
+    <AppIdentityPublisher>CN=09D4E1A0-A045-4A55-8E62-FCD70FA2EDD9</AppIdentityPublisher>
     <AppDisplayName>RibbonWin</AppDisplayName>
-    <AppPublisherDisplayName>RibbonWin</AppPublisherDisplayName>
+    <AppPublisherDisplayName>yudee</AppPublisherDisplayName>
     <AppDescription>Scrolling-strip window manager for Windows 11.</AppDescription>
     <!-- Major.Minor.Build. The package version is this with .0 appended (the Store requires the last part to be 0). -->
     <AppVersion>1.0.0</AppVersion>

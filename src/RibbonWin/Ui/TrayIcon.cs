@@ -8,8 +8,8 @@ using RibbonWin.Win32;
 namespace RibbonWin.Ui;
 
 /// <summary>
-/// The notification-area icon: the strip glyph tinted with the Windows accent (grey while paused, redrawn when the
-/// accent or taskbar mode changes), the status tooltip, left-click for the flyout and the short right-click menu.
+/// The notification-area icon: the app's mark in the brand colors for the taskbar's light or dark mode (grey while
+/// paused, system colors in High Contrast, redrawn when the taskbar mode changes), the status tooltip, left-click for the flyout and the short right-click menu.
 /// The glyph is drawn at the small-icon size of the primary (taskbar) monitor's DPI, and drawn again when the display
 /// settings or the scale change, so it stays crisp at 125–150 %.
 /// </summary>
@@ -187,57 +187,105 @@ internal sealed class TrayIcon : IDisposable
     {
         if (_disposed) return;
         bool light = AccentPalette.TaskbarUsesLightTheme();
-        var c = _paused
-            ? (AccentPalette.HighContrast ? ToDrawing(AccentPalette.GrayText)
-                : light ? Color.FromArgb(0x8A, 0x8A, 0x93) : Color.FromArgb(0x9A, 0x9A, 0xA3))
-            : ToDrawing(_theme.Palette.FillFor(light));
+        Color focus, side;
+        if (!_paused)
+            (focus, side) = Glyph.ColorsFor(light);
+        else if (AccentPalette.HighContrast)
+            focus = side = SystemColors.GrayText;
+        else
+        {
+            focus = light ? Color.FromArgb(0x8A, 0x8A, 0x93) : Color.FromArgb(0x9A, 0x9A, 0xA3);
+            side = Color.FromArgb(Glyph.PausedSideAlpha, focus);
+        }
         var old = _icon.Icon;
         var oldHandle = _iconHandle;
         _iconSize = IconSize();
-        _icon.Icon = Glyph.CreateIcon(_iconSize, c, out _iconHandle);
+        _icon.Icon = Glyph.CreateIcon(_iconSize, focus, side, out _iconHandle);
         old?.Dispose();
         if (oldHandle != 0) Native.DestroyIcon(oldHandle);
     }
-
-    private static Color ToDrawing(System.Windows.Media.Color c) => Color.FromArgb(c.R, c.G, c.B);
 }
 
-/// <summary>The app glyph: three bars side by side (the strip), at full, 75 % and 50 % strength, as in the mockup.</summary>
+/// <summary>
+/// The app's mark (<see cref="BrandMark"/>) in System.Drawing: unplated on a transparent background (tray, title bar)
+/// or on the navy plate (toast icon). packaging/RibbonWin.Package/make-logos.ps1 mirrors this for the package logos.
+/// </summary>
 internal static class Glyph
 {
-    public static Bitmap Draw(int size, Color color)
+    /// <summary>The paused side columns: the paused grey at this alpha, so the mark keeps its shape.</summary>
+    public const int PausedSideAlpha = 166;
+
+    /// <summary>
+    /// The unplated mark's colors on a light or dark surface (focused column, side columns). High Contrast: the
+    /// system highlight for the focused column, GrayText for the sides.
+    /// </summary>
+    public static (Color Focus, Color Side) ColorsFor(bool lightSurface)
+    {
+        if (AccentPalette.HighContrast) return (SystemColors.Highlight, SystemColors.GrayText);
+        var (focus, side) = BrandMark.SurfaceColors(lightSurface);
+        return (Argb(focus), Argb(side));
+    }
+
+    /// <summary>The unplated mark, as large as fits a <paramref name="size"/> px square, on transparent.</summary>
+    public static Bitmap Draw(int size, Color focus, Color side)
     {
         var bitmap = new Bitmap(size, size);
-        using var g = Graphics.FromImage(bitmap);
-        g.Clear(Color.Transparent);
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-        float unit = size / 16f;
-        float gap = MathF.Max(1, MathF.Round(2 * unit));
-        float inset = MathF.Round(unit);
-        float bar = (size - 2 * inset - 2 * gap) / 3;
-        float radius = MathF.Max(1, unit * 1.2f);
-        int[] alpha = [255, 191, 128];
-        for (int i = 0; i < 3; i++)
-        {
-            using var brush = new SolidBrush(Color.FromArgb(alpha[i], color));
-            using var path = RoundedRect(inset + i * (bar + gap), inset, bar, size - 2 * inset, radius);
-            g.FillPath(brush, path);
-        }
+        using var g = NewGraphics(bitmap);
+        Fill(g, BrandMark.Snapped(0, 0, size, size), focus, side);
+        return bitmap;
+    }
+
+    /// <summary>The app icon: the mark on the navy plate (rounded square, vertical gradient).</summary>
+    public static Bitmap DrawPlated(int size)
+    {
+        var bitmap = new Bitmap(size, size);
+        using var g = NewGraphics(bitmap);
+        // The gradient rect overhangs by a pixel: GDI+ wraps the first colour into the last row otherwise.
+        using (var plate = RoundedRect(0, 0, size, size, (float)BrandMark.PlateRadius(size)))
+        using (var navy = new LinearGradientBrush(new RectangleF(0, -1, size, size + 2),
+            Argb(BrandMark.NavyTop), Argb(BrandMark.NavyBottom), LinearGradientMode.Vertical))
+            g.FillPath(navy, plate);
+        Fill(g, BrandMark.OnPlate(size), Argb(BrandMark.Yellow), Argb(BrandMark.SideOnNavy));
         return bitmap;
     }
 
     /// <summary>Caller destroys <paramref name="handle"/> after disposing the icon.</summary>
-    public static Icon CreateIcon(int size, Color color, out nint handle)
+    public static Icon CreateIcon(int size, Color focus, Color side, out nint handle)
     {
-        using var bitmap = Draw(size, color);
+        using var bitmap = Draw(size, focus, side);
         handle = bitmap.GetHicon();
         return Icon.FromHandle(handle);
+    }
+
+    private static Color Argb(uint argb) => Color.FromArgb(unchecked((int)argb));
+
+    private static Graphics NewGraphics(Bitmap bitmap)
+    {
+        var g = Graphics.FromImage(bitmap);
+        g.Clear(Color.Transparent);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        return g;
+    }
+
+    private static void Fill(Graphics g, MarkLayout mark, Color focus, Color side)
+    {
+        foreach (var c in mark.Columns)
+        {
+            using var brush = new SolidBrush(c == mark.Focus ? focus : side);
+            using var path = RoundedRect((float)c.X, (float)c.Y, (float)c.Width, (float)c.Height, (float)c.Radius);
+            g.FillPath(brush, path);
+        }
     }
 
     private static GraphicsPath RoundedRect(float x, float y, float w, float h, float r)
     {
         var path = new GraphicsPath();
+        if (r <= 0)
+        {
+            path.AddRectangle(new RectangleF(x, y, w, h));
+            return path;
+        }
         float d = 2 * r;
         path.AddArc(x, y, d, d, 180, 90);
         path.AddArc(x + w - d, y, d, d, 270, 90);

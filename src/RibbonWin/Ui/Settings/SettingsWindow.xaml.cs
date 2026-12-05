@@ -41,7 +41,7 @@ internal partial class SettingsWindow : Wpf.Window
         InitializeComponent();
         WindowEffects.Attach(this, theme, UiNative.DWMSBT_MAINWINDOW);
         WindowEffects.AttachGlyphIcon(this, theme);
-        GlyphHost.Content = new AppGlyph(30, 3);
+        GlyphHost.Content = new AppGlyph(30);
         foreach (var (_, label, icon) in NavItems) Nav.Items.Add(NavItem(label, icon));
 
         _session.Changed += OnSettingsChanged;

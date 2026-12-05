@@ -23,13 +23,13 @@ internal static class WindowEffects
         window.Closed += (_, _) => theme.Changed -= OnTheme;
     }
 
-    /// <summary>The title-bar and taskbar icon: the glyph in the current accent, redrawn when the accent changes.</summary>
+    /// <summary>The title-bar and taskbar icon: the mark for the app's light or dark mode, redrawn when that changes.</summary>
     public static void AttachGlyphIcon(Wpf.Window window, Theme theme)
     {
         void Show()
         {
-            var c = theme.Palette.FillFor(AccentPalette.AppsUseLightTheme());
-            using var icon = Glyph.CreateIcon(32, System.Drawing.Color.FromArgb(c.R, c.G, c.B), out var handle);
+            var (focus, side) = Glyph.ColorsFor(AccentPalette.AppsUseLightTheme());
+            using var icon = Glyph.CreateIcon(32, focus, side, out var handle);
             try
             {
                 var source = Imaging.CreateBitmapSourceFromHIcon(handle, Wpf.Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());

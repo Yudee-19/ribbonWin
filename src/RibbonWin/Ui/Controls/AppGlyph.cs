@@ -1,27 +1,40 @@
+using RibbonWin.Core.Ui;
 using Wpf = System.Windows;
 using WpfControls = System.Windows.Controls;
 using WpfShapes = System.Windows.Shapes;
 
 namespace RibbonWin.Ui.Controls;
 
-/// <summary>The app glyph: three bars at full, 75 % and 50 % accent (as the tray icon and the mockup).</summary>
+/// <summary>
+/// The app's mark (<see cref="BrandMark"/>) in a <c>size</c> square: the focused column in brand yellow, the side
+/// columns tuned for the app's light or dark mode. The colors are the theme's brand brushes, so it follows light/dark
+/// and High Contrast live.
+/// </summary>
 internal sealed class AppGlyph : WpfControls.Grid
 {
-    public AppGlyph() : this(20, 2) { }
+    public AppGlyph() : this(20) { }
 
-    public AppGlyph(double size, double gap)
+    public AppGlyph(double size)
     {
         Width = size;
         Height = size;
         Focusable = false;
-        double[] opacity = [1, 0.75, 0.5];
-        for (int i = 0; i < 3; i++)
+        UseLayoutRounding = true;
+        var mark = BrandMark.Fit(0, 0, size, size);
+        foreach (var c in mark.Columns)
         {
-            if (i > 0) ColumnDefinitions.Add(new WpfControls.ColumnDefinition { Width = new Wpf.GridLength(gap) });
-            ColumnDefinitions.Add(new WpfControls.ColumnDefinition());
-            var bar = new WpfShapes.Rectangle { RadiusX = 1, RadiusY = 1, Opacity = opacity[i] };
-            bar.SetResourceReference(WpfShapes.Shape.FillProperty, Theme.AccentBrushKey);
-            SetColumn(bar, i * 2);
+            var bar = new WpfShapes.Rectangle
+            {
+                HorizontalAlignment = Wpf.HorizontalAlignment.Left,
+                VerticalAlignment = Wpf.VerticalAlignment.Top,
+                Margin = new Wpf.Thickness(c.X, c.Y, 0, 0),
+                Width = c.Width,
+                Height = c.Height,
+                RadiusX = c.Radius,
+                RadiusY = c.Radius,
+            };
+            bar.SetResourceReference(WpfShapes.Shape.FillProperty,
+                c == mark.Focus ? Theme.BrandFocusBrushKey : Theme.BrandSideBrushKey);
             Children.Add(bar);
         }
     }

@@ -85,20 +85,22 @@ internal readonly record struct AccentPalette(WpfMedia.Color Light2, WpfMedia.Co
 /// The app-wide accent brushes, kept live. WPF's Fluent theme (ThemeMode.System) follows light/dark by itself; these
 /// resources follow the accent and are what RibbonWin's own XAML uses for accent fills:
 /// <list type="bullet">
-/// <item><c>RwAccentBrush</c>: accent fill (toggle on, glyph, layout pictures).</item>
+/// <item><c>RwAccentBrush</c>: accent fill (toggle on, layout pictures).</item>
 /// <item><c>RwOnAccentBrush</c>: text and icons on that fill.</item>
-/// <item><c>RwPausedGlyphBrush</c>: the grey of the glyph while paused.</item>
+/// <item><c>RwBrandFocusBrush</c>, <c>RwBrandSideBrush</c>: the app's mark (the focused and side columns), in the
+/// brand colors for the app's light or dark mode, not the accent.</item>
 /// </list>
 /// Refreshed on <see cref="SystemEvents.UserPreferenceChanged"/> (General covers the ImmersiveColorSet broadcast sent
 /// when the accent or light/dark mode changes; Color, VisualStyle and Accessibility (High Contrast) cover the rest).
-/// <see cref="Changed"/> then tells non-WPF users (the tray glyph, the toast icon), only when something they draw with
+/// <see cref="Changed"/> then tells non-WPF users (the tray icon, title-bar icons), only when something they draw with
 /// really changed. In High Contrast the system highlight colors replace the accent.
 /// </summary>
 internal sealed class Theme : IDisposable
 {
     public const string AccentBrushKey = "RwAccentBrush";
     public const string OnAccentBrushKey = "RwOnAccentBrush";
-    public const string PausedGlyphBrushKey = "RwPausedGlyphBrush";
+    public const string BrandFocusBrushKey = "RwBrandFocusBrush";
+    public const string BrandSideBrushKey = "RwBrandSideBrush";
 
     private readonly Wpf.ResourceDictionary _resources;
 
@@ -141,8 +143,9 @@ internal sealed class Theme : IDisposable
         Palette = palette;
         _resources[AccentBrushKey] = Frozen(Palette.FillFor(light));
         _resources[OnAccentBrushKey] = Frozen(hc ? AccentPalette.HighlightText : light ? WpfMedia.Colors.White : WpfMedia.Colors.Black);
-        _resources[PausedGlyphBrushKey] = Frozen(hc ? AccentPalette.GrayText
-            : light ? WpfMedia.Color.FromRgb(0x8A, 0x8A, 0x93) : WpfMedia.Color.FromRgb(0x7C, 0x7C, 0x86));
+        var (focus, side) = Glyph.ColorsFor(light);
+        _resources[BrandFocusBrushKey] = Frozen(WpfMedia.Color.FromArgb(focus.A, focus.R, focus.G, focus.B));
+        _resources[BrandSideBrushKey] = Frozen(WpfMedia.Color.FromArgb(side.A, side.R, side.G, side.B));
         return true;
     }
 

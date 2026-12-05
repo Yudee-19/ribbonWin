@@ -30,7 +30,7 @@
 
   <Applications>
     <Application Id="RibbonWin" Executable="$targetnametoken$.exe" EntryPoint="$targetentrypoint$">
-      <!-- The tiles can't follow the live accent like the tray icon: the glyph is drawn in Windows' default blue. -->
+      <!-- The logos are the brand mark (yellow on navy), rendered by make-logos.ps1: plated app icon, full-bleed tiles. -->
       <uap:VisualElements
         DisplayName="from AppIdentity.props"
         Description="from AppIdentity.props"

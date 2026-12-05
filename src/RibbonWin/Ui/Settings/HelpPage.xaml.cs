@@ -13,7 +13,7 @@ internal partial class HelpPage : WpfControls.UserControl, ISettingsPageView
     {
         _model = new HelpModel(session, showWelcome);
         InitializeComponent();
-        GlyphHost.Content = new AppGlyph(44, 4);
+        GlyphHost.Content = new AppGlyph(44);
         Version.Text = _model.VersionLine;
         ReportRow.Visibility = _model.CanReport ? Wpf.Visibility.Visible : Wpf.Visibility.Collapsed;
         Refresh();

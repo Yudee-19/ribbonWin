@@ -26,9 +26,6 @@ internal sealed class UiHost : IDisposable
     private long _flyoutClosedAt;
     private SettingsWindow? _settings;
     private WelcomeWindow? _welcome;
-    private string? _toastIconPath;
-    /// <summary>The color icon.png was last written in: it is rewritten only when the accent really changed.</summary>
-    private System.Windows.Media.Color? _toastIconColor;
     private bool _disposed;
 
     public Theme Theme { get; }
@@ -140,33 +137,23 @@ internal sealed class UiHost : IDisposable
     }
 
     /// <summary>
-    /// The unpackaged toast icon: the glyph in the accent as a PNG, rewritten whenever the accent changes. Returns its
-    /// path, or null when packaged (the package logo is used) or if it couldn't be written.
+    /// The unpackaged toast icon: the plated app icon as a PNG, written once. Returns its path, or null when packaged
+    /// (the package logo is used) or if it couldn't be written.
     /// </summary>
     public string? StartToastIcon(string dataDir)
     {
         if (AppInfo.IsPackaged) return null;
-        _toastIconPath = WriteToastIcon(dataDir);
-        if (_toastIconPath is not null) Theme.Changed += RewriteToastIcon;
-        return _toastIconPath;
+        return WriteToastIcon(dataDir);
     }
 
-    private void RewriteToastIcon()
-    {
-        if (_disposed || _toastIconPath is null || _toastIconColor == Theme.Palette.Accent) return;
-        WriteToastIcon(Path.GetDirectoryName(_toastIconPath)!);
-    }
-
-    private string? WriteToastIcon(string dataDir)
+    private static string? WriteToastIcon(string dataDir)
     {
         try
         {
             Directory.CreateDirectory(dataDir);
             var path = Path.Combine(dataDir, "icon.png");
-            var c = Theme.Palette.Accent;
-            using var bitmap = Glyph.Draw(64, Drawing.Color.FromArgb(c.R, c.G, c.B));
+            using var bitmap = Glyph.DrawPlated(64);
             bitmap.Save(path, ImageFormat.Png);
-            _toastIconColor = c;
             return path;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.ExternalException)
@@ -180,7 +167,6 @@ internal sealed class UiHost : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        Theme.Changed -= RewriteToastIcon;
         // Quitting (or a crash) closes the tour: that is not the user closing it early, so it resumes nothing.
         if (_welcome is not null) _welcome.ClosingForQuit = true;
         foreach (var w in _open.ToList()) w.Close();

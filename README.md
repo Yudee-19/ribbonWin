@@ -35,9 +35,8 @@ dist\RibbonWin.exe      # starts the tiler; look for the tray icon
 The MSIX is a single-project MSIX build of `src/RibbonWin` (`packaging/RibbonWin.Package`: manifest, logos and the
 MSBuild settings; the packaging tools come from NuGet). Only that build targets `net10.0-windows10.0.22621.0` (the
 Windows SDK projection for the startup task and the package's folders, code under `#if RIBBONWIN_MSIX`); the
-unpackaged `dist\RibbonWin.exe` stays on `net10.0-windows` and small. The logos are rendered from the strip glyph by
-`packaging/RibbonWin.Package/make-logos.ps1` (Windows' default blue: Store and Start tiles can't follow the live
-accent the way the tray icon does).
+unpackaged `dist\RibbonWin.exe` stays on `net10.0-windows` and small. The logos and `app.ico` are rendered
+from the brand mark (yellow on navy, as on the website and the Store listing) by `packaging/RibbonWin.Package/make-logos.ps1`.
 
 ### Submitting to the Microsoft Store
 

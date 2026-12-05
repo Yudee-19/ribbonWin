@@ -9,9 +9,11 @@ namespace RibbonWin.App;
 /// Three-finger touchpad gestures and Alt+scroll. Left/right slides the strip under the cursor live and settles on a
 /// column when released; up opens Task View (or restores the windows right after a down); down shows the desktop.
 /// Everything here runs on the UI thread: touchpad frames arrive as window messages, wheel events are posted to the UI
-/// context by the hook's own thread, and the frame timer is a WinForms timer. While paused or with
-/// <c>gestures: false</c>, raw input is unregistered and the mouse hook is uninstalled. While Windows' own three-finger
-/// swipes are on, touch slides and up/down are skipped (both would act); Alt+scroll still works.
+/// context by the hook's own thread, and the frame timer is a WinForms timer. With <c>gestures: false</c>, raw input is
+/// unregistered and the mouse hook is uninstalled. While paused, the mouse hook is uninstalled and three-finger swipes
+/// do what <c>pausedSwipes</c> says (<see cref="PausedSwipeMapper"/>: Windows' own swipes); with <c>nothing</c> raw
+/// input is unregistered too. While Windows' own three-finger swipes are on, touch slides and up/down are skipped (both
+/// would act), paused or not; Alt+scroll still works.
 /// </summary>
 internal sealed class GestureController : IDisposable
 {
@@ -30,6 +32,12 @@ internal sealed class GestureController : IDisposable
     /// a pad that stops reporting while fingers rest): settle it, and ignore the touchpad until every finger lifts.
     /// </summary>
     private const double TouchSilenceMs = 1000;
+    /// <summary>
+    /// The paused app switcher's watchdog: with no touchpad frame for this long, its lift was lost, and Alt is released.
+    /// Longer than <see cref="TouchSilenceMs"/>: on a pad that stops reporting while fingers rest, a user reading the
+    /// switcher would otherwise have it switch under them.
+    /// </summary>
+    private const double SwitcherSilenceMs = 3000;
     /// <summary>How long a read of Windows' own swipe setting is trusted (it's read when a swipe starts).</summary>
     private const long SwipeSettingCacheMs = 2000;
     /// <summary>The activation our own settle causes may arrive after the next slide began; it isn't the user's.</summary>
@@ -43,10 +51,15 @@ internal sealed class GestureController : IDisposable
     private readonly WinFormsTimer _timer = new() { Interval = TickMs };
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private VerticalSwipe _vertical = new();
-    private GestureRecognizer _recognizer = new();
+    private GestureRecognizer _recognizer = new(verticalMoves: true);
+    private PausedSwipeMapper _paused;
     private WheelHook? _wheel;
     private Settings _settings;
-    private bool _started, _active, _disposed;
+    private bool _started, _disposed;
+    /// <summary>Gestures act on the strip (on, not paused): touch slides, up/down and Alt+scroll.</summary>
+    private bool _tilingOn;
+    /// <summary>Paused, with paused swipes on: touch frames go to <see cref="_paused"/>.</summary>
+    private bool _pausedOn;
 
     private Mode _mode = Mode.Idle;
     private SlideSession? _session;
@@ -74,6 +87,7 @@ internal sealed class GestureController : IDisposable
         _tiler = tiler;
         _settings = settings;
         _context = context;
+        _paused = new PausedSwipeMapper(_vertical) { Mode = settings.PausedSwipes };
         _reader.Frame += OnFrame;
         _timer.Tick += (_, _) => OnTick();
         _tiler.PausedChanged += Refresh;
@@ -91,8 +105,11 @@ internal sealed class GestureController : IDisposable
     public void ApplySettings(Settings settings)
     {
         _settings = settings;
+        // Alt is never left held across a settings change (the rest of that gesture does nothing).
+        CancelPaused();
+        _paused.Mode = settings.PausedSwipes;
         // Re-evaluate the wheel hook (altWheel may have changed) even when the active state didn't.
-        if (_active && (_wheel is null) == settings.AltWheel)
+        if (_tilingOn && (_wheel is null) == settings.AltWheel)
         {
             if (_wheel is null) InstallWheel();
             else
@@ -113,6 +130,7 @@ internal sealed class GestureController : IDisposable
         _tiler.WindowActivated -= OnWindowActivated;
         _tiler.SlidableAreasChanged -= OnSlidableAreasChanged;
         Refresh(); // turns everything off
+        KeySender.ReleaseHeldKeys();
         _reader.Dispose();
         _timer.Dispose();
     }
@@ -125,37 +143,59 @@ internal sealed class GestureController : IDisposable
         _wheel.Enabled = true;
     }
 
-    /// <summary>Registers / unregisters raw input and installs / uninstalls the mouse hook to match Pause and <c>gestures</c>.</summary>
+    /// <summary>
+    /// Registers / unregisters raw input and installs / uninstalls the mouse hook to match Pause, <c>gestures</c> and
+    /// <c>pausedSwipes</c>. Any change of mode ends the gesture in progress (a slide is dropped, Alt is released).
+    /// </summary>
     private void Refresh()
     {
-        bool active = _started && !_disposed && _settings.Gestures && !_tiler.Paused;
-        if (active == _active) return;
-        _active = active;
-        if (active)
+        bool enabled = _started && !_disposed && _settings.Gestures;
+        bool tiling = enabled && !_tiler.Paused;
+        bool paused = enabled && _tiler.Paused && _settings.PausedSwipes != PausedSwipes.Nothing;
+        if (tiling == _tilingOn && paused == _pausedOn) return;
+
+        Abort();
+        CancelPaused();
+        _tilingOn = tiling;
+        _pausedOn = paused;
+        _recognizer = new GestureRecognizer(verticalMoves: true); // no half-finished gesture from the other mode
+        _vertical = new VerticalSwipe(); // a down before a pause says nothing about the desktop now
+        _paused = new PausedSwipeMapper(_vertical) { Mode = _settings.PausedSwipes };
+
+        if (!tiling && _wheel is not null)
         {
-            _recognizer = new GestureRecognizer(); // no half-finished gesture from before a pause
-            _vertical = new VerticalSwipe(); // a down before the pause says nothing about the desktop now
-            bool touchpad = _reader.Start();
-            if (_settings.AltWheel) InstallWheel();
-            Log.Info(touchpad ? "Gestures on." : _settings.AltWheel ? "Gestures on (no Precision Touchpad: Alt+scroll only)." : "Gestures on (no Precision Touchpad).");
-        }
-        else
-        {
-            Abort();
-            _reader.Stop();
-            _wheel?.Dispose();
+            _wheel.Dispose();
             _wheel = null;
-            Log.Info("Gestures off.");
         }
+        if (!tiling && !paused)
+        {
+            _reader.Stop();
+            Log.Info("Gestures off.");
+            return;
+        }
+        bool touchpad = _reader.Start();
+        if (paused)
+        {
+            Log.Info(touchpad ? $"Paused: three-finger swipes do \"{_settings.PausedSwipes}\"." : "Paused (no Precision Touchpad).");
+            return;
+        }
+        if (_settings.AltWheel && _wheel is null) InstallWheel();
+        Log.Info(touchpad ? "Gestures on." : _settings.AltWheel ? "Gestures on (no Precision Touchpad: Alt+scroll only)." : "Gestures on (no Precision Touchpad).");
     }
 
     // ---- Input ----
 
     private void OnFrame(TouchFrame frame)
     {
-        if (!_active) return;
+        if (!_tilingOn && !_pausedOn) return;
         _lastFrameMs = Now;
-        foreach (var e in _recognizer.Feed(frame))
+        var events = _recognizer.Feed(frame);
+        if (_pausedOn)
+        {
+            OnPausedEvents(events);
+            return;
+        }
+        foreach (var e in events)
         {
             switch (e)
             {
@@ -172,44 +212,88 @@ internal sealed class GestureController : IDisposable
                 case SwipedUp or SwipedDown when SkipForWindowsSwipes():
                     break;
                 case SwipedUp:
-                    switch (_vertical.OnUp())
-                    {
-                        case VerticalAction.RestoreWindows:
-                            KeySender.WinD();
-                            break;
-                        case VerticalAction.TaskView:
-                            // Task View's own window taking focus must not count as the user activating something.
-                            _ignoreActivationUntil = Environment.TickCount64 + ShowDesktopQuietMs;
-                            KeySender.WinTab();
-                            break;
-                    }
+                    DoVertical(_vertical.OnUp());
                     break;
                 case SwipedDown:
-                    switch (_vertical.OnDown())
-                    {
-                        case VerticalAction.CloseTaskView:
-                            // Back to the open windows; focus returning to the previous window counts as usual.
-                            _ignoreActivationUntil = 0;
-                            KeySender.Escape();
-                            break;
-                        case VerticalAction.ShowDesktop:
-                            _ignoreActivationUntil = Environment.TickCount64 + ShowDesktopQuietMs;
-                            KeySender.WinD();
-                            break;
-                        default:
-                            // A second down brings the windows back; the restored window's activation counts as usual.
-                            _ignoreActivationUntil = 0;
-                            KeySender.WinD();
-                            break;
-                    }
+                    DoVertical(_vertical.OnDown());
                     break;
             }
         }
     }
 
+    /// <summary>Task View / show desktop, for an up or down swipe (tiling or paused: the same keys and bookkeeping).</summary>
+    private void DoVertical(VerticalAction action)
+    {
+        switch (action)
+        {
+            case VerticalAction.TaskView:
+                // Task View's own window taking focus must not count as the user activating something.
+                _ignoreActivationUntil = Environment.TickCount64 + ShowDesktopQuietMs;
+                KeySender.WinTab();
+                break;
+            case VerticalAction.CloseTaskView:
+                // Back to the open windows; focus returning to the previous window counts as usual.
+                _ignoreActivationUntil = 0;
+                KeySender.Escape();
+                break;
+            case VerticalAction.ShowDesktop:
+                _ignoreActivationUntil = Environment.TickCount64 + ShowDesktopQuietMs;
+                KeySender.WinD();
+                break;
+            case VerticalAction.RestoreWindows:
+                // The windows come back; the restored window's activation counts as usual.
+                _ignoreActivationUntil = 0;
+                KeySender.WinD();
+                break;
+        }
+    }
+
+    // ---- Paused swipes ----
+
+    /// <summary>Windows' own swipes, as <c>pausedSwipes</c> says (Windows' swipes being on skips them, as with tiling on).</summary>
+    private void OnPausedEvents(IReadOnlyList<GestureEvent> events)
+    {
+        foreach (var e in events)
+        {
+            // A gesture that never started (skipped) leaves the mapper idle: its moves and end do nothing.
+            if (e is SlideStarted or SwipedUp or SwipedDown && SkipForWindowsSwipes()) continue;
+            foreach (var key in _paused.On(e)) Send(key);
+        }
+        // The watchdog: a switcher whose lift never arrives must still let go of Alt.
+        if (_paused.AltHeld) _timer.Start();
+    }
+
+    private void Send(PausedKey key)
+    {
+        switch (key)
+        {
+            case PausedKey.AltDown: KeySender.HoldAlt(); break;
+            case PausedKey.Tab: KeySender.SwitcherTab(back: false); break;
+            case PausedKey.ShiftTab: KeySender.SwitcherTab(back: true); break;
+            case PausedKey.AltUp: KeySender.ReleaseHeldKeys(); break;
+            case PausedKey.CtrlWinLeft: KeySender.SwitchDesktop(previous: true); break;
+            case PausedKey.CtrlWinRight: KeySender.SwitchDesktop(previous: false); break;
+            case PausedKey.MediaPrev: KeySender.Track(previous: true); break;
+            case PausedKey.MediaNext: KeySender.Track(previous: false); break;
+            case PausedKey.VolumeUp: KeySender.Volume(up: true); break;
+            case PausedKey.VolumeDown: KeySender.Volume(up: false); break;
+            case PausedKey.TaskView: DoVertical(VerticalAction.TaskView); break;
+            case PausedKey.CloseTaskView: DoVertical(VerticalAction.CloseTaskView); break;
+            case PausedKey.ShowDesktop: DoVertical(VerticalAction.ShowDesktop); break;
+            case PausedKey.RestoreWindows: DoVertical(VerticalAction.RestoreWindows); break;
+        }
+    }
+
+    /// <summary>Ends a paused gesture without its lift: Alt is released, and the rest of that gesture does nothing.</summary>
+    private void CancelPaused()
+    {
+        foreach (var key in _paused.Cancel()) Send(key);
+        KeySender.ReleaseHeldKeys(); // whatever the mapper thinks: the key sender's own record decides
+    }
+
     private void OnScrolled(double px)
     {
-        if (!_active) return;
+        if (!_tilingOn) return;
         if ((_mode != Mode.Dragging || !_fromWheel) && !StartSlide(fromWheel: true)) return;
         _lastWheelMs = Now;
         MoveBy(px);
@@ -298,6 +382,13 @@ internal sealed class GestureController : IDisposable
 
     private void OnTick()
     {
+        if (_paused.AltHeld)
+        {
+            if (Now - _lastFrameMs <= SwitcherSilenceMs) return;
+            Log.Info("Touchpad went silent with the app switcher open; releasing Alt, and ignoring the touchpad until all fingers lift.");
+            _recognizer.BlockUntilLift();
+            CancelPaused();
+        }
         if (_session is not { } s || _mode == Mode.Idle)
         {
             _timer.Stop();

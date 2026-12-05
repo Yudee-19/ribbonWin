@@ -65,6 +65,7 @@ internal static class Program
         void OnUiThreadCrash(Exception ex)
         {
             Log.Error("Unhandled exception on the UI thread; restoring windows and exiting.", ex);
+            KeySender.ReleaseHeldKeys(); // first: the paused app switcher may hold Alt
             app?.NoteCrash();
             app?.Pause();
             Application.Exit();
@@ -73,11 +74,16 @@ internal static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
             Log.Error("Unhandled exception; restoring windows.", e.ExceptionObject as Exception);
+            KeySender.ReleaseHeldKeys();
             app?.RestoreAll();
         };
         // Pause, not just restore: closing apps must not be re-tiled, and a cancelled logoff leaves a paused app.
         SystemEvents.SessionEnding += (_, _) => app?.Pause();
-        Application.ApplicationExit += (_, _) => app?.RestoreAll();
+        Application.ApplicationExit += (_, _) =>
+        {
+            KeySender.ReleaseHeldKeys();
+            app?.RestoreAll();
+        };
 
         Log.Info(AppRestart.IsRestart(args) ? "Starting (restarted by Windows after an update)." : "Starting.");
         app = new TrayApp(load, settingsPath, Path.Combine(dataDir, "state.json"), firstRun, OnUiThreadCrash);

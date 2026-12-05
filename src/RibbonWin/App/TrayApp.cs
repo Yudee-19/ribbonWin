@@ -31,8 +31,11 @@ internal sealed class TrayApp : ApplicationContext, IUiController
     private bool _swipeNoticeShown;
     /// <summary>A shortcut is being recorded in Settings: no hotkey is registered meanwhile.</summary>
     private bool _hotkeysSuspended;
-    /// <summary>The registered actions when recording started: what "active" means while suspended.</summary>
-    private HashSet<HotkeyAction> _activeBeforeSuspend = [];
+    /// <summary>
+    /// The actions whose shortcut Windows accepted at the last full registration: what "active" means in Settings and
+    /// the flyout. Unchanged while recording suspends the hotkeys, and while a pause frees all but togglePause.
+    /// </summary>
+    private HashSet<HotkeyAction> _activeShortcuts = [];
     /// <summary>"Your change couldn't be saved" was notified this run (Settings repeats it inline on each row).</summary>
     private bool _notSavedNotified;
 
@@ -280,13 +283,11 @@ internal sealed class TrayApp : ApplicationContext, IUiController
         return new(saved, Apply(settings));
     }
 
-    public bool IsShortcutActive(HotkeyAction action) =>
-        _hotkeysSuspended ? _activeBeforeSuspend.Contains(action) : _hotkeys.Registered.Contains(action);
+    public bool IsShortcutActive(HotkeyAction action) => _activeShortcuts.Contains(action);
 
     public void SuspendHotkeys(bool suspended)
     {
         if (_disposed || _hotkeysSuspended == suspended) return;
-        if (suspended) _activeBeforeSuspend = [.. _hotkeys.Registered];
         _hotkeysSuspended = suspended;
         if (suspended) _hotkeys.UnregisterAll();
         else RegisterHotkeys(_settings);
@@ -335,6 +336,17 @@ internal sealed class TrayApp : ApplicationContext, IUiController
 
     private void OnPausedChanged()
     {
+        if (!_disposed && !_hotkeysSuspended)
+        {
+            if (_controller.Paused) FreeShortcutsWhilePaused();
+            else
+            {
+                // Back from a pause: an app may have taken one of the freed shortcuts meanwhile.
+                var before = _activeShortcuts;
+                var lost = RegisterHotkeys(_settings).Where(t => before.Contains(t.Action)).ToList();
+                if (lost.Count > 0) _notifier.Show(Notices.ShortcutsTaken(lost));
+            }
+        }
         _tray.Refresh();
         PausedChanged?.Invoke();
         StatusChanged?.Invoke();
@@ -360,12 +372,24 @@ internal sealed class TrayApp : ApplicationContext, IUiController
         return taken;
     }
 
-    /// <summary>Registers the hotkeys (none while suspended for recording). Returns the ones Windows refused.</summary>
+    /// <summary>
+    /// The one registration path. Registers every hotkey (none while suspended for recording), so the ones Windows
+    /// refuses are known; while paused, all but togglePause are then let go again. Returns the ones Windows refused.
+    /// </summary>
     private IReadOnlyList<(HotkeyAction Action, Hotkey Key)> RegisterHotkeys(Settings settings)
     {
         if (_hotkeysSuspended) return [];
-        return _hotkeys.Register(HotkeyParser.ParseAll(settings.Hotkeys).Ok);
+        var taken = _hotkeys.Register(HotkeyParser.ParseAll(settings.Hotkeys).Ok);
+        _activeShortcuts = [.. _hotkeys.Registered];
+        if (_controller.Paused) FreeShortcutsWhilePaused();
+        return taken;
     }
+
+    /// <summary>
+    /// While paused, other apps get RibbonWin's shortcuts back: only togglePause stays registered (nothing, if it has
+    /// no shortcut; the tray and Settings still resume).
+    /// </summary>
+    private void FreeShortcutsWhilePaused() => _hotkeys.KeepOnly(HotkeyAction.TogglePause);
 
     /// <summary>
     /// Tells the user about shortcuts that can't be read or are taken, and about Ctrl + Alt shortcuts that type a

@@ -20,6 +20,7 @@ internal partial class GesturesPage : WpfControls.UserControl, ISettingsPageView
         _model = new GesturesModel(session);
         InitializeComponent();
         TryHost.Content = _try;
+        PausedCombo.ItemsSource = GesturesModel.PausedSwipesNames;
         ReadinessHost.Content = _readiness;
         _readiness.FixClicked += _model.OpenTouchpadSettings;
         _try.Gap = 16;
@@ -48,6 +49,12 @@ internal partial class GesturesPage : WpfControls.UserControl, ISettingsPageView
             UseStep.Visibility = _model.SlideIsCustom ? Wpf.Visibility.Visible : Wpf.Visibility.Collapsed;
             _try.Sensitivity = _model.Sensitivity;
             WheelSwitch.IsChecked = _model.AltWheel;
+            PausedCombo.SelectedIndex = _model.PausedSwipesIndex;
+            // Paused swipes are three-finger gestures too: off with them.
+            PausedRow.IsEnabled = _model.Gestures;
+            PausedRow.Text = _model.Gestures
+                ? "Like Windows' own swipes. Other apps get RibbonWin's shortcuts back, except Pause."
+                : "Turn on three-finger gestures to use this.";
         }
         finally
         {
@@ -65,6 +72,11 @@ internal partial class GesturesPage : WpfControls.UserControl, ISettingsPageView
     private void OnGestures(object sender, Wpf.RoutedEventArgs e)
     {
         if (!_updating) Warn(GesturesRow, _model.SetGestures(GesturesSwitch.IsChecked == true));
+    }
+
+    private void OnPausedSwipes(object sender, WpfControls.SelectionChangedEventArgs e)
+    {
+        if (!_updating) Warn(PausedRow, _model.SetPausedSwipesIndex(PausedCombo.SelectedIndex));
     }
 
     private void OnWheel(object sender, Wpf.RoutedEventArgs e)

@@ -3,7 +3,7 @@ using RibbonWin.Core.Ui;
 
 namespace RibbonWin.Ui.Preferences;
 
-/// <summary>Settings › Gestures: readiness, three-finger gestures, slide distance and Alt + mouse wheel.</summary>
+/// <summary>Settings › Gestures: readiness, three-finger gestures, slide distance, swipes while paused and Alt + mouse wheel.</summary>
 internal sealed class GesturesModel(SettingsSession session)
 {
     private IUiController C => session.Controller;
@@ -51,6 +51,20 @@ internal sealed class GesturesModel(SettingsSession session)
         var value = SettingsUi.SensitivityForStep(Math.Clamp(step, 1, 5));
         if (Math.Abs(value - S.GestureSensitivity) > 1e-9)
             session.SaveSoon(S with { GestureSensitivity = value }, r => saved(r.Saved));
+    }
+
+    /// <summary>The paused-swipes dropdown's items: Windows' own names, in Windows' order.</summary>
+    public static IReadOnlyList<string> PausedSwipesNames { get; } = [.. SettingsUi.PausedSwipesChoices.Select(c => c.Name)];
+
+    /// <summary>The dropdown's selected index for the stored value.</summary>
+    public int PausedSwipesIndex => Array.FindIndex(SettingsUi.PausedSwipesChoices, c => c.Value == S.PausedSwipes);
+
+    /// <summary>Saves and applies (a paused RibbonWin uses it at once). False when settings.json couldn't be written.</summary>
+    public bool SetPausedSwipesIndex(int index)
+    {
+        if (index < 0 || index >= SettingsUi.PausedSwipesChoices.Length) return true;
+        var value = SettingsUi.PausedSwipesChoices[index].Value;
+        return value == S.PausedSwipes || session.Save(S with { PausedSwipes = value }).Saved;
     }
 
     public bool AltWheel => S.AltWheel;

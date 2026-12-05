@@ -178,13 +178,25 @@ The keys above are the defaults; **Settings › Shortcuts** shows yours.
 | In a layout, three-finger slide | The layout ends, then the strip slides |
 | Settings › Gestures › Slide distance | Further or shorter slides; try it in the **Try it** area |
 
+**While tiling is paused**, three-finger swipes do what Windows' own would. Pick which in **Settings › Gestures ›
+When tiling is paused, three-finger swipes** (the same four names as Windows' Swipes menu; off, with a hint, while
+three-finger gestures are off):
+
+| Choice | Left / right | Up / down |
+|---|---|---|
+| Nothing | Nothing | Nothing |
+| **Switch apps and show desktop** (default) | The Alt+Tab switcher opens; keep sliding to move along it (about an eighth of the pad per app), lift to switch | Task View / show the desktop, as above |
+| Switch desktops and show desktop | One virtual desktop back (fingers left) or forward | Task View / show the desktop, as above |
+| Change audio and volume | Previous (fingers left) or next track | Volume up / down; keep moving for more steps |
+
 > **Alt + two-finger touchpad scroll** only works while an older app, such as a terminal, has focus. In
 > modern apps Windows sends two-finger scrolling straight to the app. On the touchpad, use three fingers.
 
 ### 6.5 Pause and quit
 | Do | You should see |
 |---|---|
-| Flyout → **Tiling on** switch (or **Ctrl+Alt+P**) | Every window goes back to where it was before RibbonWin; gestures stop; the icon turns grey |
+| Flyout → **Tiling on** switch (or **Ctrl+Alt+P**) | Every window goes back to where it was before RibbonWin; the strip stops sliding and three-finger swipes do what Windows' own would ([6.4](#64-gestures-touchpad)); the icon turns grey |
+| While paused, press a RibbonWin shortcut such as **Ctrl+Alt+↑** in VS Code | The app gets it (RibbonWin lets go of all its shortcuts while paused, except **Ctrl+Alt+P**) |
 | The switch again | Windows are tiled again |
 | Flyout → **Quit** | Everything is put back and the tray icon disappears |
 

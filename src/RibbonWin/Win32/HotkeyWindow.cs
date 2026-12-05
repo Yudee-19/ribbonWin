@@ -36,6 +36,15 @@ internal sealed class HotkeyWindow : NativeWindow, IDisposable
         return conflicts;
     }
 
+    /// <summary>Unregisters every hotkey but <paramref name="keep"/>'s (if it is registered), which stays as it is.</summary>
+    public void KeepOnly(HotkeyAction keep)
+    {
+        int keepId = 1 + (int)keep;
+        foreach (var id in _registered.Where(id => id != keepId)) UnregisterHotKey(Handle, id);
+        _registered.RemoveAll(id => id != keepId);
+        _actions.RemoveWhere(a => a != keep);
+    }
+
     public void UnregisterAll()
     {
         foreach (var id in _registered) UnregisterHotKey(Handle, id);

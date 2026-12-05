@@ -29,6 +29,11 @@
                 <ContentControl x:Name="TryHost" Height="130" Focusable="False" />
             </StackPanel>
         </Border>
+        <c:SettingRow x:Name="PausedRow" Title="When tiling is paused, three-finger swipes"
+                      Icon="M7,4.5 v11 M13,4.5 v11">
+            <ComboBox x:Name="PausedCombo" MinWidth="260" AutomationProperties.Name="When tiling is paused, three-finger swipes"
+                      SelectionChanged="OnPausedSwipes" />
+        </c:SettingRow>
         <c:SettingRow x:Name="WheelRow" Title="Alt + mouse wheel slides the strip" Text="For a mouse. On the touchpad, use three fingers."
                       Icon="M10,2.5 A4,4 0 0 1 14,6.5 V13.5 A4,4 0 0 1 6,13.5 V6.5 A4,4 0 0 1 10,2.5 Z M10,6 V9">
             <c:ToggleSwitch x:Name="WheelSwitch" AutomationProperties.Name="Alt and mouse wheel slides the strip" Checked="OnWheel" Unchecked="OnWheel" />

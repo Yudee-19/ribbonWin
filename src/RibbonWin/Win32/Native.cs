@@ -50,6 +50,14 @@ internal static unsafe class Native
     public const ushort VK_D = 0x44;
     public const ushort VK_ESCAPE = 0x1B;
     public const ushort VK_LWIN = 0x5B;
+    public const ushort VK_SHIFT = 0x10;
+    public const ushort VK_CONTROL = 0x11;
+    public const ushort VK_LEFT = 0x25;
+    public const ushort VK_RIGHT = 0x27;
+    public const ushort VK_VOLUME_DOWN = 0xAE;
+    public const ushort VK_VOLUME_UP = 0xAF;
+    public const ushort VK_MEDIA_NEXT_TRACK = 0xB0;
+    public const ushort VK_MEDIA_PREV_TRACK = 0xB1;
     public const byte VK_UNASSIGNED = 0xFF; // injected so releasing Alt doesn't open the foreground app's menu bar
     public const uint KEYEVENTF_EXTENDEDKEY = 0x0001;
     public const uint KEYEVENTF_KEYUP = 0x0002;

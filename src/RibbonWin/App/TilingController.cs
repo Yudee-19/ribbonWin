@@ -498,7 +498,12 @@ internal sealed partial class TilingController : IDisposable
 
     private void OnWinEvent(uint evt, nint hwnd)
     {
-        if (Paused) return;
+        if (Paused)
+        {
+            // Paused swipes still track Task View / show desktop: a window the user activates resets them.
+            if (evt == EventHooks.SystemForeground) RaiseActivated(hwnd);
+            return;
+        }
         // A Store app frame may have been adopted before its app was known (named ApplicationFrameHost): read the name
         // again on its next events, and let it go if that app is turned off.
         if (evt is EventHooks.ObjectShow or EventHooks.MinimizeEnd or EventHooks.ObjectUncloaked

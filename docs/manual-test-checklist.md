@@ -120,9 +120,34 @@ windows so the strip is wider than the screen.
       strip, and the settle lands on a column. Same for a window closing or minimizing mid-slide.
 - [ ] Lifting one finger mid-slide (3 → 2): the slide ends and settles; the strip is never left half-way.
       Swapping one finger for another quickly also ends it cleanly, with no jump.
-- [ ] Pause disables gestures: after Ctrl+Alt+P, three-finger swipes and Alt+scroll do nothing (Alt+scroll goes
-      to the app under the pointer). Resume: they work again. The same with `"gestures": false` and Reload
-      settings.
+- [ ] Pause stops the strip: after Ctrl+Alt+P, three-finger slides don't move any strip and Alt+scroll goes to the
+      app under the pointer. Resume: they work again. With `"gestures": false` and Reload settings, three-finger
+      swipes and Alt+scroll do nothing, paused or not.
+- [ ] Paused, Switch apps and show desktop (the default): three fingers sideways opens the Alt+Tab switcher with the
+      next app selected; keep sliding right (Tab) and back left (Shift+Tab), about an eighth of the pad per step;
+      lift: that app comes to the front. Up: Task View; down: Task View closes. Down from normal: the desktop; up:
+      the windows come back.
+- [ ] Alt is never stuck after the switcher: after each of these, type in Notepad and press F (no menu opens, no
+      Alt-shortcut fires) and check the on-screen keyboard shows Alt up: lift normally; lift one finger (3 → 2);
+      add a fourth finger; hold the switcher open and press Ctrl+Alt+P (resume) with the other hand; hold the
+      fingers still for 2+ s, then lift (a pad that stops reporting while fingers rest lets go after 3 s, and the
+      log says so).
+- [ ] Paused, Switch desktops and show desktop (with 2+ virtual desktops): fingers left goes one desktop back, right
+      one forward, once per swipe however far you slide. Up / down as above.
+- [ ] Paused, Change audio and volume (music playing): fingers left = previous track, right = next, once per swipe.
+      Up: volume up with Windows' volume flyout, and keeps stepping up while you keep moving up (about 1/16 of the
+      pad per step); move back down without lifting: it steps down. Down: volume down likewise.
+- [ ] Paused, Nothing: three-finger swipes do nothing at all (and the log says "Gestures off.").
+- [ ] Settings › Gestures › When tiling is paused: the dropdown lists exactly Nothing / Switch apps and show desktop /
+      Switch desktops and show desktop / Change audio and volume; a change applies at once while paused (no
+      restart) and is saved as `pausedSwipes`. Turn off Three-finger gestures: the dropdown is disabled with a hint.
+      Narrator reads "When tiling is paused, three-finger swipes, combo box".
+- [ ] Shortcuts are freed while paused: pause, then in VS Code press Ctrl+Alt+↑ (add cursor above; set
+      focusUp back to Ctrl+Alt+Up first if you use the newer defaults) or any app's Ctrl+Alt+Shift+2: the app
+      gets it. Ctrl+Alt+P still resumes, and after resuming every RibbonWin shortcut works again. Settings ›
+      Shortcuts shows no "taken by another app" warnings while paused. Record a new shortcut while paused: it is
+      saved, and works after resuming.
+- [ ] Paused with Windows' own swipes on: only Windows acts (no double Alt+Tab, no extra Task View).
 - [ ] Balloon: turn Windows' three-finger swipes back on (Swipes: Switch apps and show desktop) and restart
       RibbonWin: a balloon asks you to turn them off. Set them to Nothing and restart: no balloon.
 - [ ] Windows' swipes on mid-run: with RibbonWin running (swipes off at start), turn Windows' swipes on and

@@ -134,12 +134,32 @@ File Explorer, Settings) Windows hands two-finger touchpad scrolling straight to
 Alt + two fingers only reaches RibbonWin while an older app (e.g. a terminal) has focus.
 
 Gestures need a Precision Touchpad; without one only Alt + mouse wheel works. A strip whose windows all fit does
-not slide. Pause (and `"gestures": false`) turns all of it off: no touchpad input is read and no mouse hook
-is installed.
+not slide. `"gestures": false` turns all of it off: no touchpad input is read and no mouse hook is installed.
+
+### While tiling is paused
+
+A paused RibbonWin gives you Windows' own three-finger swipes back. **Settings › Gestures › When tiling is paused,
+three-finger swipes** (`pausedSwipes`) offers the same four choices as Windows' Swipes menu:
+
+| Choice | Left / right | Up | Down |
+|---|---|---|---|
+| Nothing (`nothing`) | — | — | — |
+| **Switch apps and show desktop** (`switchApps`, the default) | The app switcher: it opens as the slide starts, every further 12% of the pad's width moves one app (fingers left: back), lifting switches to the selected app | Task View | Show the desktop |
+| Switch desktops and show desktop (`switchDesktops`) | Previous / next virtual desktop, once per swipe (fingers left: previous) | Task View | Show the desktop |
+| Change audio and volume (`audio`) | Previous / next track, once per swipe (fingers left: previous) | Volume up, one more step every further 6% of the pad's height | Volume down, likewise |
+
+Up and down behave exactly as with tiling on (down in Task View closes it; down then up brings the windows back).
+The app switcher holds Alt only while your fingers are down: lifting, a touchpad that goes silent for 3 seconds,
+pausing or resuming, a settings change and quitting all let go of it. Alt+scroll is off while paused, and with
+`nothing`, or `"gestures": false`, no touchpad input is read while paused.
+
+While paused, RibbonWin also lets go of its shortcuts so other apps get them back (for example Ctrl+Alt+↑ in
+VS Code); only Pause / resume (`togglePause`) stays. They are taken again on resume. If `togglePause` has no
+shortcut, none is kept; the tray and Settings still resume.
 
 Windows' own three-finger swipes must be off for RibbonWin's to work: **Settings → Bluetooth & devices →
 Touchpad → Three-finger gestures → Swipes: Nothing**. While they are on, RibbonWin leaves three-finger
-swipes to Windows (no slides, no up/down; Alt+scroll still works) and shows a reminder, at startup or on
+swipes to Windows (no slides, no up/down, no paused swipes; Alt+scroll still works) and shows a reminder, at startup or on
 the first swipe it skips.
 
 If you click a window (or one opens) while a slide is still moving or settling, the settle leaves focus
@@ -168,6 +188,7 @@ either way ([guide, section 8](docs/GUIDE.md#8-where-ribbonwin-keeps-its-files))
 | `widthSteps` | `[0.333.., 0.5, 0.666.., 1.0]` | Widths the cycle shortcut steps through; ascending, each above 0 and at most 1 |
 | `gestures` | `true` | Touchpad gestures and Alt+scroll on or off |
 | `gestureSensitivity` | `1.5` | Monitor widths the strip moves for a full pad-width swipe (0.25 to 5) |
+| `pausedSwipes` | `"switchApps"` | Three-finger swipes while tiling is paused: `"nothing"`, `"switchApps"`, `"switchDesktops"` or `"audio"` ([above](#while-tiling-is-paused)) |
 | `hotkeys` | see above | Map of action to key combo, e.g. `"focusLeft": "Ctrl+Alt+Left"` |
 | `ignore` | shell, Task Manager, RibbonWin, ... | Process names and/or window class names that are never managed |
 

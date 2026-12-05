@@ -180,4 +180,55 @@ public class GestureRecognizerTests
         ev.AddRange(r.Feed(new TouchFrame(110, 0, 0, 0)));
         Assert.InRange(Assert.IsType<SlideEnded>(ev[^1]).VelocityX, -1.05, -0.95);
     }
+    [Fact]
+    public void VerticalMoves_Off_ByDefault_NothingAfterSwipe()
+    {
+        var r = new GestureRecognizer();
+        var ev = FeedAll(r, Path(3, 0, 20, 0.5, 0.6, 0.5, 0.1));
+        Assert.Single(ev);
+    }
+
+    [Fact]
+    public void VerticalMoves_On_AfterSwipedUp_ReportsEachDeltaY_UntilLift()
+    {
+        var r = new GestureRecognizer(verticalMoves: true);
+        var ev = FeedAll(r, Path(3, 0, 10, 0.5, 0.6, 0.5, 0.35));  // 0.025 a frame: the swipe fires on y=0.5 (dy -0.1)
+        int swipe = ev.FindIndex(e => e is SwipedUp);
+        Assert.True(swipe >= 0);
+        Assert.Single(ev.OfType<SwipedUp>());
+        var moves = ev.Skip(swipe + 1).ToList();
+        Assert.All(moves, e => Assert.IsType<VerticalMoved>(e));
+        // From the frame the swipe fired on (y=0.5) to the last (0.35).
+        Assert.Equal(-0.15, moves.OfType<VerticalMoved>().Sum(m => m.DeltaY), 9);
+
+        // Back down a little: positive deltas; lifting ends it quietly.
+        var back = FeedAll(r, Path(3, 110, 2, 0.5, 0.35, 0.5, 0.39));
+        Assert.Equal(0.04, back.OfType<VerticalMoved>().Sum(m => m.DeltaY), 9);
+        Assert.Empty(r.Feed(new TouchFrame(200, 0, 0, 0)));
+        Assert.Empty(FeedAll(r, Path(3, 300, 1, 0.5, 0.5, 0.5, 0.5)));
+    }
+
+    [Fact]
+    public void VerticalMoves_On_DownSwipe_AndSlidesUnchanged()
+    {
+        var r = new GestureRecognizer(verticalMoves: true);
+        var ev = FeedAll(r, Path(3, 0, 10, 0.5, 0.4, 0.5, 0.6));
+        Assert.Single(ev.OfType<SwipedDown>());
+        Assert.True(ev.OfType<VerticalMoved>().Sum(m => m.DeltaY) > 0);
+        r.Feed(new TouchFrame(200, 0, 0, 0));
+
+        // A horizontal slide never reports vertical moves.
+        var slide = FeedAll(r, Path(3, 300, 10, 0.5, 0.5, 0.6, 0.55));
+        Assert.Empty(slide.OfType<VerticalMoved>());
+        Assert.IsType<SlideStarted>(slide[0]);
+    }
+
+    [Fact]
+    public void VerticalMoves_On_BlockUntilLift_Silences()
+    {
+        var r = new GestureRecognizer(verticalMoves: true);
+        FeedAll(r, Path(3, 0, 10, 0.5, 0.6, 0.5, 0.4));
+        r.BlockUntilLift();
+        Assert.Empty(FeedAll(r, Path(3, 200, 5, 0.5, 0.4, 0.5, 0.1)));
+    }
 }

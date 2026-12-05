@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace RibbonWin.Core;
 
@@ -16,6 +17,10 @@ public sealed record Settings
     public bool Gestures { get; init; } = true;
     public double GestureSensitivity { get; init; } = 1.5;
     public double[] WidthSteps { get; init; } = [1.0 / 3, 1.0 / 2, 2.0 / 3, 1.0];
+
+    /// <summary>What three-finger swipes do while tiling is paused (Windows' own choices, see <see cref="Core.PausedSwipes"/>).</summary>
+    [JsonConverter(typeof(PausedSwipesConverter))]
+    public PausedSwipes PausedSwipes { get; init; } = PausedSwipes.SwitchApps;
 
     public Dictionary<string, string> Hotkeys { get; init; } = new()
     {
@@ -48,6 +53,37 @@ public sealed record Settings
 
     /// <summary>A fresh defaults instance on every access, so callers cannot mutate shared arrays.</summary>
     public static Settings Defaults => new();
+}
+
+/// <summary>
+/// What three-finger swipes do while tiling is paused: the choices of Windows' "Three-finger gestures › Swipes" menu.
+/// Stored camelCase ("nothing", "switchApps", "switchDesktops", "audio").
+/// </summary>
+public enum PausedSwipes { Nothing, SwitchApps, SwitchDesktops, Audio }
+
+/// <summary>
+/// Reads <see cref="PausedSwipes"/> by name (any case). Anything else (an unknown name, a number, null) reads as an
+/// undefined value, so validation can name the field instead of the whole file failing to parse.
+/// </summary>
+internal sealed class PausedSwipesConverter : JsonConverter<PausedSwipes>
+{
+    public const PausedSwipes Invalid = (PausedSwipes)(-1);
+
+    public override bool HandleNull => true;
+
+    public override PausedSwipes Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        // Letters only: Enum.TryParse would also take "2" or "nothing, audio".
+        if (reader.TokenType == JsonTokenType.String
+            && reader.GetString() is { Length: > 0 } text && text.All(char.IsAsciiLetter)
+            && Enum.TryParse<PausedSwipes>(text, ignoreCase: true, out var value) && Enum.IsDefined(value))
+            return value;
+        reader.Skip();
+        return Invalid;
+    }
+
+    public override void Write(Utf8JsonWriter writer, PausedSwipes value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(JsonNamingPolicy.CamelCase.ConvertName(value.ToString()));
 }
 
 /// <summary>A shortcut a settings migration moved from an old default to the new one.</summary>
@@ -246,6 +282,8 @@ public static class SettingsStore
             if (s.WidthSteps[i] < s.WidthSteps[i - 1]) return "Invalid 'widthSteps': values must be sorted ascending.";
         if (!(s.DefaultWidth > 0 && s.DefaultWidth <= 1)) return $"Invalid 'defaultWidth' ({s.DefaultWidth}): must be greater than 0 and at most 1.";
         if (!(s.GestureSensitivity >= 0.25 && s.GestureSensitivity <= 5)) return $"Invalid 'gestureSensitivity' ({s.GestureSensitivity}): must be between 0.25 and 5.";
+        if (!Enum.IsDefined(s.PausedSwipes))
+            return "Invalid 'pausedSwipes': must be \"nothing\", \"switchApps\", \"switchDesktops\" or \"audio\".";
         return null;
     }
 }

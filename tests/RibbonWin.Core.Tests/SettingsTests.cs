@@ -215,4 +215,54 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal("Ctrl+Alt+S", s.Hotkeys["stackLeft"]);
         Assert.Equal("Ctrl+Alt+K", s.Hotkeys["cycleWidth"]);
     }
+    [Fact]
+    public void PausedSwipes_DefaultsToSwitchApps_AndMissingKeyMerges()
+    {
+        Assert.Equal(PausedSwipes.SwitchApps, Settings.Defaults.PausedSwipes);
+        var (s, err) = SettingsStore.Load(WriteFile("""{"gap": 4}"""), Settings.Defaults);
+        Assert.Null(err);
+        Assert.Equal(PausedSwipes.SwitchApps, s.PausedSwipes);
+    }
+
+    [Theory]
+    [InlineData("nothing", PausedSwipes.Nothing)]
+    [InlineData("switchApps", PausedSwipes.SwitchApps)]
+    [InlineData("switchDesktops", PausedSwipes.SwitchDesktops)]
+    [InlineData("audio", PausedSwipes.Audio)]
+    [InlineData("SwitchDesktops", PausedSwipes.SwitchDesktops)]
+    public void PausedSwipes_ReadsCamelCaseNames(string value, PausedSwipes expected)
+    {
+        var (s, err) = SettingsStore.Load(WriteFile($$"""{"pausedSwipes": "{{value}}"}"""), Settings.Defaults);
+        Assert.Null(err);
+        Assert.Equal(expected, s.PausedSwipes);
+    }
+
+    [Fact]
+    public void PausedSwipes_SerializesCamelCase()
+    {
+        Assert.Contains("\"pausedSwipes\": \"switchDesktops\"", SettingsStore.Serialize(Settings.Defaults with { PausedSwipes = PausedSwipes.SwitchDesktops }));
+        Assert.Contains("\"pausedSwipes\": \"switchApps\"", SettingsStore.Serialize(Settings.Defaults));
+    }
+
+    [Theory]
+    [InlineData("""{"pausedSwipes": "volume"}""")]
+    [InlineData("""{"pausedSwipes": ""}""")]
+    [InlineData("""{"pausedSwipes": 2}""")]
+    [InlineData("""{"pausedSwipes": null}""")]
+    public void PausedSwipes_Invalid_FallbackAndErrorNamesField(string json)
+    {
+        var fallback = Settings.Defaults with { Gap = 3 };
+        var (s, err) = SettingsStore.Load(WriteFile(json), fallback);
+        Assert.Same(fallback, s);
+        Assert.Contains("pausedSwipes", err);
+    }
+
+    [Fact]
+    public void PausedSwipes_RoundTrips()
+    {
+        var original = Settings.Defaults with { PausedSwipes = PausedSwipes.Audio };
+        var (loaded, err) = SettingsStore.Load(WriteFile(SettingsStore.Serialize(original)), Settings.Defaults);
+        Assert.Null(err);
+        Assert.Equal(PausedSwipes.Audio, loaded.PausedSwipes);
+    }
 }

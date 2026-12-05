@@ -11,9 +11,18 @@ public sealed record SlideMoved(double DeltaX) : GestureEvent;
 public sealed record SlideEnded(double VelocityX) : GestureEvent;
 public sealed record SwipedUp : GestureEvent;
 public sealed record SwipedDown : GestureEvent;
+/// <summary>
+/// After a <see cref="SwipedUp"/> / <see cref="SwipedDown"/>, while the same fingers stay down: the change in pad
+/// fraction (Y grows downward) since the previous event. Only with <c>verticalMoves: true</c>.
+/// </summary>
+public sealed record VerticalMoved(double DeltaY) : GestureEvent;
 
 /// <summary>Turns touchpad frames into three-finger slide / swipe events. Pure logic, no I/O.</summary>
-public sealed class GestureRecognizer
+/// <param name="verticalMoves">
+/// Also report <see cref="VerticalMoved"/> after an up/down swipe until the fingers lift (paused-mode volume steps).
+/// Off, a swipe is one event and the rest of the gesture is silent.
+/// </param>
+public sealed class GestureRecognizer(bool verticalMoves = false)
 {
     private const int Fingers = 3;
     private const double LockTravel = 0.03;
@@ -23,7 +32,7 @@ public sealed class GestureRecognizer
     private enum Phase { Idle, Undecided, Sliding, Vertical, Done, Blocked }
 
     private Phase _phase = Phase.Idle;
-    private double _startX, _startY, _lastX;
+    private double _startX, _startY, _lastX, _lastY;
     private readonly List<(double T, double X)> _samples = new();
 
     public IReadOnlyList<GestureEvent> Feed(TouchFrame f)
@@ -52,7 +61,13 @@ public sealed class GestureRecognizer
         switch (_phase)
         {
             case Phase.Blocked:
+                return events;
             case Phase.Done:
+                if (verticalMoves && f.Y != _lastY)
+                {
+                    events.Add(new VerticalMoved(f.Y - _lastY));
+                    _lastY = f.Y;
+                }
                 return events;
             case Phase.Idle:
                 _startX = _lastX = f.X;
@@ -89,6 +104,7 @@ public sealed class GestureRecognizer
         {
             events.Add(dy < 0 ? new SwipedUp() : new SwipedDown());
             _phase = Phase.Done;
+            _lastY = f.Y;
         }
         return events;
     }

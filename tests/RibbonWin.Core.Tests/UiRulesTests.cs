@@ -185,4 +185,16 @@ public sealed class UiRulesTests
         Assert.Equal(ReadinessState.WindowsSwipesOn, Readiness.For(true, true));
         Assert.Equal(ReadinessState.NoTouchpad, Readiness.For(false, false));
     }
+    [Fact]
+    public void PausedSwipesChoices_AreWindowsNames_InWindowsOrder()
+    {
+        Assert.Equal(
+            [
+                (PausedSwipes.Nothing, "Nothing"),
+                (PausedSwipes.SwitchApps, "Switch apps and show desktop"),
+                (PausedSwipes.SwitchDesktops, "Switch desktops and show desktop"),
+                (PausedSwipes.Audio, "Change audio and volume"),
+            ],
+            SettingsUi.PausedSwipesChoices);
+    }
 }

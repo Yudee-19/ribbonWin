@@ -44,6 +44,18 @@ public static class SettingsUi
     public static string SlideDistanceLabel(double sensitivity) =>
         StepForSensitivity(sensitivity) is var step and > 0 ? SlideDistanceName(step) : CustomLabel(sensitivity, Sensitivities)!;
 
+    /// <summary>
+    /// Settings › Gestures' paused-swipes dropdown: the values with Windows' own names for them ("Three-finger gestures ›
+    /// Swipes"), in Windows' order.
+    /// </summary>
+    public static readonly (PausedSwipes Value, string Name)[] PausedSwipesChoices =
+    [
+        (PausedSwipes.Nothing, "Nothing"),
+        (PausedSwipes.SwitchApps, "Switch apps and show desktop"),
+        (PausedSwipes.SwitchDesktops, "Switch desktops and show desktop"),
+        (PausedSwipes.Audio, "Change audio and volume"),
+    ];
+
     public static bool GapIsCustom(int gap) => gap is < 0 or > GapMax;
 
     /// <summary>Help's version line: the Store only updates the packaged build.</summary>

@@ -149,13 +149,26 @@ internal partial class TrayFlyout : Wpf.Window
         }
     }
 
-    /// <summary>The mockup's press feedback: a quick shrink and back.</summary>
+    /// <summary>
+    /// The mockup's press feedback: a quick shrink and back. The style's ScaleTransform is shared by every button and
+    /// frozen, so each button gets its own transform before it is animated; a cosmetic animation must never take the
+    /// app down, so any failure is logged and ignored.
+    /// </summary>
     private static void Press(WpfControls.Button button)
     {
-        if (!Wpf.SystemParameters.ClientAreaAnimation || button.RenderTransform is not WpfMedia.ScaleTransform scale) return;
-        var press = new DoubleAnimation(1, 0.94, TimeSpan.FromMilliseconds(100)) { AutoReverse = true };
-        scale.BeginAnimation(WpfMedia.ScaleTransform.ScaleXProperty, press);
-        scale.BeginAnimation(WpfMedia.ScaleTransform.ScaleYProperty, press);
+        if (!Wpf.SystemParameters.ClientAreaAnimation) return;
+        try
+        {
+            if (button.RenderTransform is not WpfMedia.ScaleTransform scale || scale.IsFrozen)
+                button.RenderTransform = scale = new WpfMedia.ScaleTransform();
+            var press = new DoubleAnimation(1, 0.94, TimeSpan.FromMilliseconds(100)) { AutoReverse = true };
+            scale.BeginAnimation(WpfMedia.ScaleTransform.ScaleXProperty, press);
+            scale.BeginAnimation(WpfMedia.ScaleTransform.ScaleYProperty, press);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("The layout button's press animation failed.", ex);
+        }
     }
 
     private void OnToggle(object sender, Wpf.RoutedEventArgs e)

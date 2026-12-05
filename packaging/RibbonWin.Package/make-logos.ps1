@@ -73,3 +73,37 @@ foreach ($scale in 100, 125, 150, 200, 400) {
 
 $count = (Get-ChildItem -LiteralPath $out -Filter '*.png').Count
 Write-Host "Wrote $count logo files to $out"
+
+# The exe's own icon (src\RibbonWin\app.ico): what the taskbar, Alt+Tab, Task Manager, File Explorer and shortcuts show.
+# A multi-size .ico with PNG-compressed images (Windows Vista+), one per size Windows asks for at 100-300 % scaling.
+$sizes = 16, 20, 24, 32, 40, 48, 64, 96, 128, 256
+$images = foreach ($s in $sizes) {
+    $bitmap = New-Object System.Drawing.Bitmap $s, $s
+    $g = [System.Drawing.Graphics]::FromImage($bitmap)
+    $g.Clear([System.Drawing.Color]::Transparent)
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+    Draw-Glyph $g 0 0 $s
+    $g.Dispose()
+    $ms = New-Object System.IO.MemoryStream
+    $bitmap.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+    $bitmap.Dispose()
+    , $ms.ToArray()
+}
+$ico = Join-Path $PSScriptRoot '..\..\src\RibbonWin\app.ico'
+$fs = [System.IO.File]::Create($ico)
+$w = New-Object System.IO.BinaryWriter $fs
+$w.Write([uint16]0); $w.Write([uint16]1); $w.Write([uint16]$sizes.Count)   # ICONDIR: reserved, type 1 = icon, count
+$offset = 6 + 16 * $sizes.Count
+for ($i = 0; $i -lt $sizes.Count; $i++) {                                  # ICONDIRENTRY per image
+    $s = $sizes[$i]
+    $w.Write([byte]($(if ($s -ge 256) { 0 } else { $s })))                 # width (0 means 256)
+    $w.Write([byte]($(if ($s -ge 256) { 0 } else { $s })))                 # height
+    $w.Write([byte]0); $w.Write([byte]0)                                     # palette count, reserved
+    $w.Write([uint16]1); $w.Write([uint16]32)                                # colour planes, bits per pixel
+    $w.Write([uint32]$images[$i].Length); $w.Write([uint32]$offset)
+    $offset += $images[$i].Length
+}
+foreach ($img in $images) { $w.Write($img) }
+$w.Dispose(); $fs.Dispose()
+Write-Host "Wrote $ico ($($sizes.Count) sizes)"

@@ -20,6 +20,9 @@
     <UseWPF>true</UseWPF>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <!-- The exe's icon for the taskbar, Alt+Tab, Task Manager and shortcuts. Rendered from the strip glyph by
+         packaging\RibbonWin.Package\make-logos.ps1. -->
+    <ApplicationIcon>app.ico</ApplicationIcon>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Version>$(AppVersion)</Version>
     <Product>$(AppDisplayName)</Product>

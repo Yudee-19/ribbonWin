@@ -26,6 +26,11 @@ up/down Ctrl+Alt+Shift+↑/↓); where an older item names Ctrl+Alt+S / Ctrl+Alt
 - [ ] Minimize two or three columns, restore them in a different order: each lands back in its own slot.
 - [ ] Click a sliver, or Alt+Tab to an off-screen window: the strip scrolls to it.
 - [ ] Ctrl+Alt+P or tray Pause: every window returns to its original spot. Resume re-tiles them.
+- [ ] Paused stays paused: pause, Quit, start RibbonWin again: it starts paused (grey icon, no window moves, nothing
+      pops up) and `ui-state.json` has `"paused": true`. Same after a reboot (Start with Windows on). Resume, Quit,
+      start again: it tiles. Quit while tiling, start again: it tiles (Quit is not remembered as a pause).
+- [ ] Each route is remembered: pause by Ctrl+Alt+P, the tray menu, the flyout switch, Settings › Strip and Help ›
+      Put all windows back, and resume by each of them; restart after each and check paused / tiling matches.
 - [ ] A typo in `settings.json`, then Settings › Help › Settings file › Reload: a notification names the error and
       the old hotkeys still work. A hotkey that is already taken: a notification names the conflict.
 - [ ] Launch RibbonWin a second time: the running instance opens its Settings window; no second tray icon.

@@ -198,7 +198,8 @@ three-finger gestures are off):
 | Flyout → **Tiling on** switch (or **Ctrl+Alt+P**) | Every window goes back to where it was before RibbonWin; the strip stops sliding and three-finger swipes do what Windows' own would ([6.4](#64-gestures-touchpad)); the icon turns grey |
 | While paused, press a RibbonWin shortcut such as **Ctrl+Alt+←** in VS Code | The app gets it: VS Code moves the editor into the previous group (RibbonWin lets go of all its shortcuts while paused, except **Ctrl+Alt+P**) |
 | The switch again | Windows are tiled again |
-| Flyout → **Quit** | Everything is put back and the tray icon disappears |
+| Pause, then quit, restart or shut down the laptop and start again | RibbonWin starts **paused** (grey icon, windows left alone, nothing pops up) and stays paused until you resume from the tray, **Ctrl+Alt+P** or Settings |
+| Flyout → **Quit** | Everything is put back and the tray icon disappears. If tiling was on, it is on again at the next start: Quit doesn't count as a pause |
 
 ---
 
@@ -218,7 +219,7 @@ three-finger gestures are off):
 
 ## 8. Where RibbonWin keeps its files
 
-`settings.json` (everything on the Settings pages), `ui-state.json` (whether you've seen the tour),
+`settings.json` (everything on the Settings pages), `ui-state.json` (whether you've seen the tour, and whether you paused tiling),
 `state.json` (crash recovery) and `log.txt` (rolls over to `log.old.txt` at 1 MB). RibbonWin always uses
 `%APPDATA%\RibbonWin`, but where each file really is depends on how you installed it:
 

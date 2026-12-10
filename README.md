@@ -175,8 +175,9 @@ either way ([guide, section 8](docs/GUIDE.md#8-where-ribbonwin-keeps-its-files))
 
 - `settings.json`: created with defaults on first run (a file that can't be used is copied to `settings.bad.json`)
 - `state.json`: crash-recovery state, deleted after a clean restore
-- `ui-state.json`: whether the welcome tour was seen, and which AltGr warnings were shown (Reset all settings
-  leaves it alone). With neither file, RibbonWin starts paused for the welcome tour (a true first run)
+- `ui-state.json`: whether the welcome tour was seen, which AltGr warnings were shown, and whether you paused
+  tiling (`"paused": true`; Reset all settings leaves it alone). With neither file, RibbonWin starts paused for the
+  welcome tour (a true first run)
 - `log.txt`: log for debugging misbehaving apps (rolls over to `log.old.txt` at 1 MB)
 
 | Key | Default | Meaning |
@@ -246,6 +247,10 @@ fingers are down. It moves no windows and sends no keys.
   exception restores windows immediately; after a hard kill the next start uses `state.json` to re-tile
   windows in their old order, and the next Quit or Pause restores their original positions (minimized
   windows included).
+- Paused stays paused: if you paused (tray, Ctrl+Alt+P, Settings, the tour) and then quit, restart or shut down,
+  RibbonWin starts paused next time, leaving your windows alone, until you resume from the tray, Ctrl+Alt+P or
+  Settings. Quitting while tiling (Quit pauses only to put the windows back), a logoff or a crash doesn't count as a
+  pause: the next start tiles. A `state.json` left by a hard kill while paused puts its windows back and stays paused.
 - Dragging a window to another monitor (or sending it there with Win+Shift+Left / Right) moves it into
   that monitor's strip.
 - Off-screen columns: at a monitor edge with no other monitor beside it, an off-screen column keeps a

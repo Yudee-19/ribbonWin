@@ -1,4 +1,5 @@
 using RibbonWin.Core;
+using RibbonWin.Core.Ui;
 using RibbonWin.Win32;
 using LayoutSettings = RibbonWin.Core.LayoutSettings;
 using WinFormsTimer = System.Windows.Forms.Timer;
@@ -66,18 +67,25 @@ internal sealed partial class TilingController : IDisposable
     }
 
     /// <summary>
-    /// Loads the crash state file, adopts existing windows, and starts listening for events. With
-    /// <paramref name="paused"/> (a true first run, before the welcome tour's Start tiling) it adopts nothing and starts
-    /// paused: windows stay where they are until <see cref="Resume"/>.
+    /// Loads the crash state file, adopts existing windows, and starts listening for events (<see cref="StartupMode.Tile"/>).
+    /// Paused modes (a true first run, before the welcome tour's Start tiling; or the user had paused) adopt nothing:
+    /// windows stay where they are until <see cref="Resume"/>. <see cref="StartupMode.PausedRestoringCrash"/> first puts
+    /// the crash state file's windows back where they were, and deletes the file.
     /// </summary>
-    public void Start(bool paused = false)
+    public void Start(StartupMode mode = StartupMode.Tile)
     {
         if (_hooks is not null) return;
-        if (paused)
+        if (PauseMemory.StartsPaused(mode))
         {
             Paused = true;
             _currentDesktop = _desktops.Current();
-            Log.Info("Starting paused (first run: the welcome tour starts tiling).");
+            if (mode == StartupMode.PausedRestoringCrash) RestoreSaved(StateStore.Load(_statePath));
+            Log.Info(mode switch
+            {
+                StartupMode.FirstRunPaused => "Starting paused (first run: the welcome tour starts tiling).",
+                StartupMode.PausedRestoringCrash => "Starting paused (paused before; the crash state file's windows were put back).",
+                _ => "Starting paused (paused before quitting; resume from the tray, the shortcut or Settings).",
+            });
             RaisePausedChanged();
         }
         else
@@ -434,6 +442,24 @@ internal sealed partial class TilingController : IDisposable
             kept++;
         }
         return kept;
+    }
+
+    /// <summary>
+    /// Starting paused with a crash state file: every saved window that still exists goes back to its original rect,
+    /// without being adopted, and the file is deleted (<see cref="RestoreAll"/>).
+    /// </summary>
+    private void RestoreSaved(IReadOnlyList<WindowState> saved)
+    {
+        try
+        {
+            int kept = KeepSavedOriginals(saved);
+            Log.Info($"Paused with a crash state file: putting {kept} window(s) back where they were.");
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Reading the crash state file's windows failed.", ex);
+        }
+        RestoreAll();
     }
 
     /// <summary>For restore paths (also crash handlers): an unknown desktop must not stop the restore itself.</summary>

@@ -67,7 +67,7 @@ internal static class Program
             Log.Error("Unhandled exception on the UI thread; restoring windows and exiting.", ex);
             KeySender.ReleaseHeldKeys(); // first: the paused app switcher may hold Alt
             app?.NoteCrash();
-            app?.Pause();
+            app?.PauseForExit(); // not remembered: the next start tiles as the user left it
             Application.Exit();
         }
         Application.ThreadException += (_, e) => OnUiThreadCrash(e.Exception);
@@ -77,8 +77,9 @@ internal static class Program
             KeySender.ReleaseHeldKeys();
             app?.RestoreAll();
         };
-        // Pause, not just restore: closing apps must not be re-tiled, and a cancelled logoff leaves a paused app.
-        SystemEvents.SessionEnding += (_, _) => app?.Pause();
+        // Pause, not just restore: closing apps must not be re-tiled, and a cancelled logoff leaves a paused app. Not
+        // remembered as the user's pause: after the shutdown RibbonWin starts as the user left it (PauseMemory).
+        SystemEvents.SessionEnding += (_, _) => app?.PauseForExit();
         Application.ApplicationExit += (_, _) =>
         {
             KeySender.ReleaseHeldKeys();

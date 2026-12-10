@@ -16,6 +16,12 @@ public sealed record UiState
     /// shortcut or keyboard layout notifies again.
     /// </summary>
     public string[] AltGrNoticed { get; init; } = [];
+
+    /// <summary>
+    /// The user paused tiling (tray, shortcut, Settings, the tour) and hasn't resumed: RibbonWin starts paused next time
+    /// (<see cref="PauseMemory"/>). Pauses RibbonWin makes itself (quit, logoff, a crash) don't change it.
+    /// </summary>
+    public bool Paused { get; init; }
 }
 
 public static class UiStateStore

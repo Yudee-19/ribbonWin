@@ -4,7 +4,7 @@ namespace RibbonWin.Ui;
 
 /// <summary>
 /// ui-state.json for the running app (<see cref="UiStateStore"/>): read once at startup, written when the tour is
-/// done. A file that can't be read means the tour wasn't seen; a write that fails is logged and the app carries on
+/// done and when the user pauses or resumes. A file that can't be read means the tour wasn't seen; a write that fails is logged and the app carries on
 /// (the tour then shows again next start). Never throws. With no path (<c>--preview-ui</c>) it lives in memory only.
 /// </summary>
 internal sealed class UiStateFile
@@ -45,6 +45,20 @@ internal sealed class UiStateFile
     {
         if (AltGrNoticed.SequenceEqual(ids)) return;
         _state = _state with { AltGrNoticed = [.. ids] };
+        Save();
+    }
+
+    /// <summary>The user's last pause / resume (<see cref="UiState.Paused"/>): RibbonWin starts paused when true.</summary>
+    public bool Paused => _state.Paused;
+
+    /// <summary>
+    /// Remembers the user's own pause or resume (written only when it changed). Never for pauses RibbonWin makes itself
+    /// (quit, logoff, a crash, the first run).
+    /// </summary>
+    public void SetPaused(bool paused)
+    {
+        if (_state.Paused == paused) return;
+        _state = _state with { Paused = paused };
         Save();
     }
 

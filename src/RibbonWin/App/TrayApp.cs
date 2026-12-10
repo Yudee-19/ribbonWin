@@ -59,7 +59,7 @@ internal sealed class TrayApp : ApplicationContext, IUiController
         _desktops = new VirtualDesktops(_context);
         _controller = new TilingController(settings, _desktops, statePath);
         _gestures = new GestureController(_controller, settings, _context);
-        _hotkeys.Pressed += _controller.OnHotkey;
+        _hotkeys.Pressed += OnHotkey;
         _gestures.WindowsSwipesConflict += OnWindowsSwipesConflict;
         _controller.PausedChanged += OnPausedChanged;
         _controller.CountsChanged += OnCountsChanged;
@@ -93,17 +93,19 @@ internal sealed class TrayApp : ApplicationContext, IUiController
     }
 
     /// <summary>
-    /// Adopts the existing windows (a true first run starts paused instead, decision 1), then turns gestures on once the
-    /// message loop runs (the mouse hook needs it pumped) and, until it has been seen, opens the welcome tour; the tray
-    /// icon exists by then.
+    /// Adopts the existing windows (a true first run starts paused instead, decision 1; so does a user who had paused,
+    /// <see cref="PauseMemory"/>), then turns gestures on once the message loop runs (the mouse hook needs it pumped)
+    /// and, until it has been seen, opens the welcome tour; the tray icon exists by then.
     /// Separate from the constructor so crash handlers can reach the instance first.
     /// </summary>
     public void Start()
     {
         // A true first run starts paused and the tour decides (Start tiling, or closing it early, resumes). Not when a
-        // crash state file exists: adopting it is how windows parked by a crash come back.
-        bool startPaused = _uiState.IsFirstRun && !File.Exists(_statePath);
-        _controller.Start(paused: startPaused);
+        // crash state file exists: adopting it is how windows parked by a crash come back. A user who paused stays
+        // paused (a crash state file's windows are put back first).
+        var mode = PauseMemory.Decide(_uiState.IsFirstRun, _uiState.Paused, File.Exists(_statePath));
+        bool startPaused = mode == StartupMode.FirstRunPaused;
+        _controller.Start(mode);
         _tray.Refresh();
         RefreshStartWithWindows();
         if (AppInfo.IsPackaged) RemoveOldStartupShortcut();
@@ -138,8 +140,21 @@ internal sealed class TrayApp : ApplicationContext, IUiController
     /// <summary>The UI-thread crash path is about to exit: windows closed now are closed by the crash, not the user.</summary>
     public void NoteCrash() => _ui.NoteCrash();
 
-    /// <summary>Restores every window and stops tiling (events ignored, timers stopped); the UI then offers Resume.</summary>
-    public void Pause() => _controller.Pause();
+    /// <summary>
+    /// The exit paths (UI-thread crash, logoff): restores every window and stops tiling, without remembering a pause, so
+    /// the next start tiles as the user left it.
+    /// </summary>
+    public void PauseForExit() => _controller.Pause();
+
+    /// <summary>
+    /// The user pauses (tray, Settings, the tour): restores every window and stops tiling (events ignored, timers
+    /// stopped), and remembers it, so RibbonWin starts paused until the user resumes.
+    /// </summary>
+    public void Pause()
+    {
+        _controller.Pause();
+        RememberPause();
+    }
 
     // ---- IUiController ----
 
@@ -151,7 +166,12 @@ internal sealed class TrayApp : ApplicationContext, IUiController
     public event Action? SettingsChanged;
     public Settings Settings => _settings;
 
-    public void Resume() => _controller.Resume();
+    /// <summary>The user resumes (tray, Settings, the tour): the next start tiles too.</summary>
+    public void Resume()
+    {
+        _controller.Resume();
+        RememberPause();
+    }
 
     public void ApplyPreset(LayoutShape shape, System.Drawing.Point screenPoint)
     {
@@ -170,6 +190,7 @@ internal sealed class TrayApp : ApplicationContext, IUiController
 
     public void Quit()
     {
+        // Puts the windows back without remembering a pause: tiling on now means tiling on at the next start.
         _controller.Pause();
         ExitThread();
     }
@@ -419,9 +440,22 @@ internal sealed class TrayApp : ApplicationContext, IUiController
         if (taken.Count > 0) _notifier.Show(Notices.ShortcutsTaken(taken));
     }
 
+    /// <summary>The tray menu's Pause / Resume and the togglePause shortcut: the user's own, so remembered.</summary>
     private void TogglePause()
     {
-        if (_controller.Paused) _controller.Resume(); else _controller.Pause();
+        if (_controller.Paused) Resume(); else Pause();
+    }
+
+    private void OnHotkey(HotkeyAction action)
+    {
+        if (action == HotkeyAction.TogglePause) TogglePause();
+        else _controller.OnHotkey(action);
+    }
+
+    /// <summary>Saves the user's pause / resume to ui-state.json (<see cref="PauseMemory"/>), only when it changed.</summary>
+    private void RememberPause()
+    {
+        if (!_disposed) _uiState.SetPaused(_controller.Paused);
     }
 
     /// <summary>

@@ -53,7 +53,9 @@ internal static unsafe class Native
     public const ushort VK_SHIFT = 0x10;
     public const ushort VK_CONTROL = 0x11;
     public const ushort VK_LEFT = 0x25;
+    public const ushort VK_UP = 0x26;
     public const ushort VK_RIGHT = 0x27;
+    public const ushort VK_DOWN = 0x28;
     public const ushort VK_VOLUME_DOWN = 0xAE;
     public const ushort VK_VOLUME_UP = 0xAF;
     public const ushort VK_MEDIA_NEXT_TRACK = 0xB0;

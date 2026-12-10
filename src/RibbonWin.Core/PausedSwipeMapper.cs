@@ -2,12 +2,14 @@ namespace RibbonWin.Core;
 
 /// <summary>
 /// The keys a paused-mode swipe stands for. The app turns each into SendInput; <see cref="AltDown"/> stays held until
-/// <see cref="AltUp"/>. TaskView / CloseTaskView / ShowDesktop / RestoreWindows are <see cref="VerticalSwipe"/>'s
+/// <see cref="AltUp"/>, and <see cref="Tab"/> and the Switcher arrows are only ever sent while it is held. TaskView / CloseTaskView / ShowDesktop / RestoreWindows are <see cref="VerticalSwipe"/>'s
 /// actions, sent exactly as with tiling on.
 /// </summary>
 public enum PausedKey
 {
-    AltDown, Tab, ShiftTab, AltUp,
+    AltDown, Tab, AltUp,
+    /// <summary>The arrow keys inside the open app switcher (Alt held): Windows' Alt+Tab grid moves by one.</summary>
+    SwitcherLeft, SwitcherRight, SwitcherUp, SwitcherDown,
     CtrlWinLeft, CtrlWinRight,
     MediaPrev, MediaNext, VolumeUp, VolumeDown,
     TaskView, CloseTaskView, ShowDesktop, RestoreWindows,
@@ -17,8 +19,11 @@ public enum PausedKey
 /// Turns <see cref="GestureRecognizer"/> events (with <c>verticalMoves: true</c>) into Windows' own three-finger swipe
 /// behaviour while tiling is paused, per <see cref="Mode"/>. Pure logic, no I/O.
 /// <list type="bullet">
-/// <item>Switch apps: Alt down + Tab when a slide starts; Tab / Shift+Tab every further 12% of the pad's width (fingers
-/// right / left); Alt up when the slide ends. Up / down: <see cref="VerticalSwipe"/>.</item>
+/// <item>Switch apps: Alt down + Tab when a slide starts (the switcher opens). While the fingers stay down, the
+/// selection follows them in two dimensions, like Windows' own swipe: Right / Left arrow every further 12% of the pad's
+/// width (fingers right / left), Down / Up arrow every further <see cref="AppRowStep"/> of its height (fingers down /
+/// up: the row below / above). Alt up when the slide ends switches. A swipe that starts up / down:
+/// <see cref="VerticalSwipe"/>.</item>
 /// <item>Switch desktops: Ctrl+Win+← / → once per slide, on its first move (fingers left: previous). Up / down: as above.</item>
 /// <item>Audio: previous / next track once per slide (fingers left: previous); volume up / down at the vertical lock
 /// (<see cref="VerticalStarted"/>, or the swipe if no lock was reported), then one more every further 6% of the pad's
@@ -28,8 +33,13 @@ public enum PausedKey
 /// </summary>
 public sealed class PausedSwipeMapper(VerticalSwipe vertical)
 {
-    /// <summary>Pad width per app-switcher step.</summary>
+    /// <summary>Pad width per app-switcher step (left / right).</summary>
     public const double AppStep = 0.12;
+    /// <summary>
+    /// Pad height per app-switcher row step (up / down). A touchpad is about 16:10, so this is a shorter reach than
+    /// <see cref="AppStep"/> physically, yet enough that the drift of a sideways slide doesn't change rows.
+    /// </summary>
+    public const double AppRowStep = 0.15;
     /// <summary>Pad height per volume step.</summary>
     public const double VolumeStep = 0.06;
 
@@ -38,6 +48,8 @@ public sealed class PausedSwipeMapper(VerticalSwipe vertical)
     private State _state = State.Idle;
     private bool _skipLockMove;
     private double _travel;
+    /// <summary>The app switcher's vertical travel toward the next row step.</summary>
+    private double _travelY;
 
     public PausedSwipes Mode { get; set; } = PausedSwipes.SwitchApps;
 
@@ -51,7 +63,6 @@ public sealed class PausedSwipeMapper(VerticalSwipe vertical)
         {
             case SlideStarted:
                 EndGesture(keys);
-                _travel = 0;
                 switch (Mode)
                 {
                     case PausedSwipes.SwitchApps:
@@ -74,8 +85,11 @@ public sealed class PausedSwipeMapper(VerticalSwipe vertical)
                     _skipLockMove = false;
                     break;
                 }
+                // Each axis steps on its own: a diagonal move can change both column and row.
                 _travel += m.DeltaX;
-                Step(keys, ref _travel, AppStep, PausedKey.Tab, PausedKey.ShiftTab);
+                Step(keys, ref _travel, AppStep, PausedKey.SwitcherRight, PausedKey.SwitcherLeft);
+                _travelY += m.DeltaY; // Y grows downward: fingers down is the row below
+                Step(keys, ref _travelY, AppRowStep, PausedKey.SwitcherDown, PausedKey.SwitcherUp);
                 break;
 
             case SlideMoved m when _state == State.AwaitingDirection && m.DeltaX != 0:
@@ -149,6 +163,7 @@ public sealed class PausedSwipeMapper(VerticalSwipe vertical)
         _state = State.Idle;
         _skipLockMove = false;
         _travel = 0;
+        _travelY = 0;
     }
 
     /// <summary>One <paramref name="forward"/> per whole step of positive travel, one <paramref name="back"/> per negative.</summary>

@@ -5,8 +5,11 @@ public readonly record struct TouchFrame(double TimeMs, int Contacts, double X, 
 
 public abstract record GestureEvent;
 public sealed record SlideStarted : GestureEvent;
-/// <summary>DeltaX is the change in pad fraction since the last event.</summary>
-public sealed record SlideMoved(double DeltaX) : GestureEvent;
+/// <summary>
+/// DeltaX / DeltaY are the change in pad fraction since the last event (Y grows downward). The slide is locked
+/// horizontal, so tiling uses only DeltaX; the paused app switcher also steps rows with DeltaY.
+/// </summary>
+public sealed record SlideMoved(double DeltaX, double DeltaY = 0) : GestureEvent;
 /// <summary>VelocityX is in pad fractions per second over the last 80 ms.</summary>
 public sealed record SlideEnded(double VelocityX) : GestureEvent;
 public sealed record SwipedUp : GestureEvent;
@@ -104,8 +107,9 @@ public sealed class GestureRecognizer(bool verticalMoves = false)
             {
                 _phase = Phase.Sliding;
                 events.Add(new SlideStarted());
-                events.Add(new SlideMoved(dx));
+                events.Add(new SlideMoved(dx, dy));
                 _lastX = f.X;
+                _lastY = f.Y;
                 return events;
             }
             _phase = Phase.Vertical;
@@ -123,8 +127,9 @@ public sealed class GestureRecognizer(bool verticalMoves = false)
 
         if (_phase == Phase.Sliding)
         {
-            events.Add(new SlideMoved(f.X - _lastX));
+            events.Add(new SlideMoved(f.X - _lastX, f.Y - _lastY));
             _lastX = f.X;
+            _lastY = f.Y;
         }
         else if (_phase == Phase.Vertical && Math.Abs(dy) > SwipeTravel)
         {

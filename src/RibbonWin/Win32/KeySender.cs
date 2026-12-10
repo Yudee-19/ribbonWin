@@ -53,17 +53,29 @@ internal static class KeySender
         }
     }
 
-    /// <summary>Tab (or Shift+Tab, <paramref name="back"/>) in the app switcher. Only while RibbonWin holds Alt: a bare
-    /// Tab would type into the foreground app.</summary>
-    public static void SwitcherTab(bool back)
+    /// <summary>Tab in the app switcher (the first one opens it). Only while RibbonWin holds Alt: a bare Tab would type
+    /// into the foreground app.</summary>
+    public static void SwitcherTab()
     {
         lock (Gate)
         {
             if (!_altHeld) return;
-            KeyStroke[] strokes = back
-                ? [new(VK_SHIFT, false), new(VK_TAB, false), new(VK_TAB, true), new(VK_SHIFT, true)]
-                : [new(VK_TAB, false), new(VK_TAB, true)];
-            Send(strokes, back ? "Shift+Tab" : "Tab");
+            Send([new(VK_TAB, false), new(VK_TAB, true)], "Tab");
+        }
+    }
+
+    /// <summary>
+    /// An arrow key in the open app switcher: the selection moves one thumbnail left / right, or one row up / down
+    /// (<paramref name="vk"/> is VK_LEFT, VK_RIGHT, VK_UP or VK_DOWN). Only while RibbonWin holds Alt: a bare arrow would
+    /// reach the foreground app.
+    /// </summary>
+    public static void SwitcherArrow(ushort vk)
+    {
+        if (vk is not (VK_LEFT or VK_RIGHT or VK_UP or VK_DOWN)) return;
+        lock (Gate)
+        {
+            if (!_altHeld) return;
+            Send([new(vk, false), new(vk, true)], $"switcher arrow 0x{vk:X2}");
         }
     }
 
@@ -139,7 +151,7 @@ internal static class KeySender
 
     /// <summary>The Win key, arrows and media / volume keys are extended keys.</summary>
     private static bool IsExtended(ushort vk) =>
-        vk is VK_LWIN or VK_LEFT or VK_RIGHT or VK_VOLUME_DOWN or VK_VOLUME_UP or VK_MEDIA_NEXT_TRACK or VK_MEDIA_PREV_TRACK;
+        vk is VK_LWIN or VK_LEFT or VK_RIGHT or VK_UP or VK_DOWN or VK_VOLUME_DOWN or VK_VOLUME_UP or VK_MEDIA_NEXT_TRACK or VK_MEDIA_PREV_TRACK;
 
     private static INPUT ToInput(KeyStroke k) =>
         Key(k.Vk, (IsExtended(k.Vk) ? KEYEVENTF_EXTENDEDKEY : 0) | (k.Up ? KEYEVENTF_KEYUP : 0));

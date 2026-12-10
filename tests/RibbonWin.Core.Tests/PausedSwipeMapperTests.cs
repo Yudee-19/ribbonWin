@@ -48,26 +48,26 @@ public class PausedSwipeMapperTests
     }
 
     [Fact]
-    public void SwitchApps_StepsEvery12PercentOfWidth_Right()
+    public void SwitchApps_StepsEvery12PercentOfWidth_RightArrow()
     {
         var m = Mapper(PausedSwipes.SwitchApps);
         Run(m, new SlideStarted(), new SlideMoved(0.03));
         Assert.Empty(Run(m, new SlideMoved(0.06), new SlideMoved(0.059)));     // 0.119
-        Assert.Equal([K.Tab], Run(m, new SlideMoved(0.002)));                  // 0.121
+        Assert.Equal([K.SwitcherRight], Run(m, new SlideMoved(0.002)));                  // 0.121
         Assert.Empty(Run(m, new SlideMoved(0.1)));                             // 0.101 into the next step
-        Assert.Equal([K.Tab], Run(m, new SlideMoved(0.02)));
-        // One big jump: one Tab per step crossed.
-        Assert.Equal([K.Tab, K.Tab, K.Tab], Run(m, new SlideMoved(0.37)));
+        Assert.Equal([K.SwitcherRight], Run(m, new SlideMoved(0.02)));
+        // One big jump: one Right arrow per step crossed.
+        Assert.Equal([K.SwitcherRight, K.SwitcherRight, K.SwitcherRight], Run(m, new SlideMoved(0.37)));
     }
 
     [Fact]
-    public void SwitchApps_FingersLeft_StepsWithShiftTab()
+    public void SwitchApps_FingersLeft_StepsWithLeftArrow()
     {
         var m = Mapper(PausedSwipes.SwitchApps);
         Assert.Equal([K.AltDown, K.Tab], Run(m, new SlideStarted(), new SlideMoved(-0.03)));
         Assert.Empty(Run(m, new SlideMoved(-0.11)));
-        Assert.Equal([K.ShiftTab], Run(m, new SlideMoved(-0.02)));
-        Assert.Equal([K.ShiftTab, K.ShiftTab], Run(m, new SlideMoved(-0.24)));
+        Assert.Equal([K.SwitcherLeft], Run(m, new SlideMoved(-0.02)));
+        Assert.Equal([K.SwitcherLeft, K.SwitcherLeft], Run(m, new SlideMoved(-0.24)));
     }
 
     [Fact]
@@ -75,9 +75,9 @@ public class PausedSwipeMapperTests
     {
         var m = Mapper(PausedSwipes.SwitchApps);
         Run(m, new SlideStarted(), new SlideMoved(0.03));
-        Assert.Equal([K.Tab], Run(m, new SlideMoved(0.13)));   // +0.13: one Tab, 0.01 into the next
+        Assert.Equal([K.SwitcherRight], Run(m, new SlideMoved(0.13)));   // +0.13: one Right, 0.01 into the next
         Assert.Empty(Run(m, new SlideMoved(-0.12)));            // back to -0.11
-        Assert.Equal([K.ShiftTab], Run(m, new SlideMoved(-0.02)));
+        Assert.Equal([K.SwitcherLeft], Run(m, new SlideMoved(-0.02)));
     }
 
     [Fact]
@@ -108,7 +108,7 @@ public class PausedSwipeMapperTests
         Assert.Equal([K.AltUp], m.Cancel());
         Assert.False(m.AltHeld);
         Assert.Empty(m.Cancel());
-        // Moves and the end after a cancel do nothing (no stray Tab without Alt, no second Alt up).
+        // Moves and the end after a cancel do nothing (no stray arrow without Alt, no second Alt up).
         Assert.Empty(Run(m, new SlideMoved(0.5), new SlideEnded(0)));
     }
 
@@ -118,6 +118,120 @@ public class PausedSwipeMapperTests
         var m = Mapper(PausedSwipes.SwitchApps);
         Run(m, new SlideStarted());
         Assert.Equal([K.AltUp, K.AltDown, K.Tab], Run(m, new SlideStarted()));
+    }
+
+    // ---- Switch apps: rows (fingers down / up while the switcher is open) ----
+
+    [Fact]
+    public void SwitchApps_FingersDown_StepsDownARow_EveryRowStepOfHeight()
+    {
+        var m = Mapper(PausedSwipes.SwitchApps);
+        Run(m, new SlideStarted(), new SlideMoved(0.03, 0.01));
+        double s = PausedSwipeMapper.AppRowStep;
+        Assert.Empty(Run(m, new SlideMoved(0, s - 0.001)));
+        Assert.Equal([K.SwitcherDown], Run(m, new SlideMoved(0, 0.002)));
+        Assert.Equal([K.SwitcherDown, K.SwitcherDown], Run(m, new SlideMoved(0, 2 * s)));
+    }
+
+    [Fact]
+    public void SwitchApps_FingersUp_StepsUpARow()
+    {
+        var m = Mapper(PausedSwipes.SwitchApps);
+        Run(m, new SlideStarted(), new SlideMoved(-0.03, 0));
+        double s = PausedSwipeMapper.AppRowStep;
+        Assert.Empty(Run(m, new SlideMoved(0, -(s - 0.001))));
+        Assert.Equal([K.SwitcherUp], Run(m, new SlideMoved(0, -0.002)));
+    }
+
+    [Fact]
+    public void SwitchApps_RowStep_IsANamedFractionOfThePadHeight() =>
+        Assert.InRange(PausedSwipeMapper.AppRowStep, 0.1, 0.2);
+
+    [Fact]
+    public void SwitchApps_LockMove_DoesNotStepARow()
+    {
+        var m = Mapper(PausedSwipes.SwitchApps);
+        // The lock travel is never a step, even with a large vertical part.
+        Assert.Equal([K.AltDown, K.Tab], Run(m, new SlideStarted(), new SlideMoved(0.5, 0.5)));
+    }
+
+    [Fact]
+    public void SwitchApps_Diagonal_StepsBothAxesIndependently()
+    {
+        var m = Mapper(PausedSwipes.SwitchApps);
+        Run(m, new SlideStarted(), new SlideMoved(0.03, 0));
+        double s = PausedSwipeMapper.AppRowStep;
+        // Right a little, down a little: nothing yet on either axis.
+        Assert.Empty(Run(m, new SlideMoved(0.1, s - 0.01)));
+        // Down crosses its step, right doesn't.
+        Assert.Equal([K.SwitcherDown], Run(m, new SlideMoved(0.01, 0.02)));
+        // Right crosses its step; the row travel (0.01) carries on, not reset.
+        Assert.Equal([K.SwitcherRight], Run(m, new SlideMoved(0.02, 0)));
+        Assert.Equal([K.SwitcherDown], Run(m, new SlideMoved(0, s - 0.01 + 0.001)));
+        // One frame crossing both: both keys.
+        var both = Run(m, new SlideMoved(-0.26, -(s + 0.01)));
+        Assert.Equal(2, both.Count(k => k == K.SwitcherLeft));
+        Assert.Single(both, K.SwitcherUp);
+    }
+
+    [Fact]
+    public void SwitchApps_DriftWhileSlidingSideways_DoesNotChangeRows()
+    {
+        var m = Mapper(PausedSwipes.SwitchApps);
+        Run(m, new SlideStarted(), new SlideMoved(0.03, 0.005));
+        // A long sideways slide drifting slowly down, less than a row in all.
+        var keys = Run(m, Enumerable.Range(0, 30).Select(_ => (GestureEvent)new SlideMoved(0.021, 0.003)).ToArray());
+        Assert.DoesNotContain(K.SwitcherDown, keys);
+        Assert.DoesNotContain(K.SwitcherUp, keys);
+        Assert.Equal(5, keys.Count(k => k == K.SwitcherRight)); // 0.63 of width; 0.09 of height
+    }
+
+    [Fact]
+    public void SwitchApps_NoArrows_BeforeTheSwitcherOpened()
+    {
+        var m = Mapper(PausedSwipes.SwitchApps);
+        Assert.Empty(Run(m, new SlideMoved(0.5, 0.5), new SlideMoved(-0.5, -0.5)));
+        Assert.False(m.AltHeld);
+    }
+
+    [Fact]
+    public void SwitchApps_RowTravel_DoesNotCarryIntoTheNextSlide()
+    {
+        var m = Mapper(PausedSwipes.SwitchApps);
+        Run(m, new SlideStarted(), new SlideMoved(0.03, 0), new SlideMoved(0, PausedSwipeMapper.AppRowStep - 0.01), new SlideEnded(0));
+        Run(m, new SlideStarted(), new SlideMoved(0.03, 0));
+        Assert.Empty(Run(m, new SlideMoved(0, 0.02)));
+    }
+
+    [Fact]
+    public void SwitchApps_SlideEnded_AfterRowSteps_ReleasesAlt_AndNoArrowsAfter()
+    {
+        var m = Mapper(PausedSwipes.SwitchApps);
+        var keys = Run(m, new SlideStarted(), new SlideMoved(0.03, 0), new SlideMoved(0, 0.5), new SlideEnded(0));
+        Assert.Equal(K.AltUp, keys[^1]);
+        Assert.Contains(K.SwitcherDown, keys);
+        Assert.False(m.AltHeld);
+        Assert.Empty(Run(m, new SlideMoved(0.5, 0.5)));
+    }
+
+    [Fact]
+    public void SwitchApps_Cancel_AfterRowSteps_ReleasesAlt_AndNoArrowsAfter()
+    {
+        var m = Mapper(PausedSwipes.SwitchApps);
+        Run(m, new SlideStarted(), new SlideMoved(0.03, 0), new SlideMoved(0, 0.5));
+        Assert.Equal([K.AltUp], m.Cancel());
+        Assert.Empty(Run(m, new SlideMoved(0.5, 0.5), new SlideEnded(0)));
+    }
+
+    [Theory]
+    [InlineData(PausedSwipes.SwitchDesktops)]
+    [InlineData(PausedSwipes.Audio)]
+    [InlineData(PausedSwipes.Nothing)]
+    public void OtherModes_IgnoreVerticalSlideMoves(PausedSwipes mode)
+    {
+        var m = Mapper(mode);
+        var keys = Run(m, new SlideStarted(), new SlideMoved(0.03, 0), new SlideMoved(0, 0.5), new SlideMoved(0, -0.9), new SlideEnded(0));
+        Assert.DoesNotContain(keys, k => k is K.SwitcherUp or K.SwitcherDown or K.SwitcherLeft or K.SwitcherRight or K.VolumeUp or K.VolumeDown);
     }
 
     [Fact]

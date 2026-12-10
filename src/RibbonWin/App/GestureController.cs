@@ -288,8 +288,11 @@ internal sealed class GestureController : IDisposable
         switch (key)
         {
             case PausedKey.AltDown: KeySender.HoldAlt(); break;
-            case PausedKey.Tab: KeySender.SwitcherTab(back: false); break;
-            case PausedKey.ShiftTab: KeySender.SwitcherTab(back: true); break;
+            case PausedKey.Tab: KeySender.SwitcherTab(); break;
+            case PausedKey.SwitcherLeft: KeySender.SwitcherArrow(Native.VK_LEFT); break;
+            case PausedKey.SwitcherRight: KeySender.SwitcherArrow(Native.VK_RIGHT); break;
+            case PausedKey.SwitcherUp: KeySender.SwitcherArrow(Native.VK_UP); break;
+            case PausedKey.SwitcherDown: KeySender.SwitcherArrow(Native.VK_DOWN); break;
             case PausedKey.AltUp: KeySender.ReleaseHeldKeys(); break;
             case PausedKey.CtrlWinLeft: KeySender.SwitchDesktop(previous: true); break;
             case PausedKey.CtrlWinRight: KeySender.SwitchDesktop(previous: false); break;

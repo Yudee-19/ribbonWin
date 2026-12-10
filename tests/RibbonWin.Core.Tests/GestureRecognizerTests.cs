@@ -274,4 +274,49 @@ public class GestureRecognizerTests
         r.Feed(new TouchFrame(200, 0, 0, 0));
         Assert.IsType<VerticalStarted>(FeedAll(r, Path(3, 300, 5, 0.5, 0.6, 0.5, 0.5))[0]);
     }
+
+    // ---- Slide moves carry DeltaY (the paused app switcher's rows) ----
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Slide_ThenFingersMoveDown_SlideMovedCarriesDeltaY_AndNoSwipe(bool verticalMoves)
+    {
+        var r = new GestureRecognizer(verticalMoves);
+        var ev = FeedAll(r, Path(3, 0, 10, 0.3, 0.5, 0.5, 0.5));       // horizontal lock
+        ev.AddRange(FeedAll(r, Path(3, 110, 10, 0.5, 0.5, 0.5, 0.8)));  // then straight down, fingers still down
+        ev.AddRange(r.Feed(new TouchFrame(300, 0, 0.5, 0.8)));
+
+        Assert.IsType<SlideStarted>(ev[0]);
+        Assert.Equal(0.3, ev.OfType<SlideMoved>().Sum(m => m.DeltaY), 9);
+        Assert.Equal(0.2, ev.OfType<SlideMoved>().Sum(m => m.DeltaX), 9);
+        // Still one slide: no swipe, no vertical events, one end.
+        Assert.DoesNotContain(ev, e => e is SwipedUp or SwipedDown or VerticalStarted or VerticalMoved);
+        Assert.Single(ev.OfType<SlideEnded>());
+    }
+
+    [Fact]
+    public void Slide_DiagonalMove_ReportsBothAxesPerFrame()
+    {
+        var r = new GestureRecognizer();
+        FeedAll(r, Path(3, 0, 10, 0.3, 0.5, 0.5, 0.5));
+        var m = Assert.Single(r.Feed(new TouchFrame(200, 3, 0.55, 0.45)).OfType<SlideMoved>());
+        Assert.Equal(0.05, m.DeltaX, 9);
+        Assert.Equal(-0.05, m.DeltaY, 9); // Y grows downward: fingers up is negative
+    }
+
+    [Fact]
+    public void Slide_LockMove_CarriesTheLockTravelOnBothAxes()
+    {
+        var r = new GestureRecognizer();
+        r.Feed(new TouchFrame(0, 3, 0.5, 0.5));
+        var ev = r.Feed(new TouchFrame(10, 3, 0.54, 0.52));
+        Assert.IsType<SlideStarted>(ev[0]);
+        var m = Assert.IsType<SlideMoved>(ev[1]);
+        Assert.Equal(0.04, m.DeltaX, 9);
+        Assert.Equal(0.02, m.DeltaY, 9);
+    }
+
+    [Fact]
+    public void SlideMoved_DeltaY_DefaultsToZero() => Assert.Equal(0, new SlideMoved(0.1).DeltaY);
 }

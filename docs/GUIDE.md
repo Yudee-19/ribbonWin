@@ -185,7 +185,7 @@ three-finger gestures are off):
 | Choice | Left / right | Up / down |
 |---|---|---|
 | Nothing | Nothing | Nothing |
-| **Switch apps and show desktop** (default) | The Alt+Tab switcher opens; keep sliding to move along it (about an eighth of the pad per app), lift to switch | Task View / show the desktop, as above |
+| **Switch apps and show desktop** (default) | The Alt+Tab switcher opens; keep sliding to move along it (about an eighth of the pad per app), and without lifting move your fingers down / up to reach the row below / above, like Windows; lift to switch | Task View / show the desktop, as above |
 | Switch desktops and show desktop | One virtual desktop back (fingers left) or forward | Task View / show the desktop, as above |
 | Change audio and volume | Previous (fingers left) or next track | Volume up / down; keep moving for more steps |
 

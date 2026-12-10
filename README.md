@@ -143,7 +143,7 @@ three-finger swipes** (`pausedSwipes`) offers the same four choices as Windows' 
 | Choice | Left / right | Up | Down |
 |---|---|---|---|
 | Nothing (`nothing`) | — | — | — |
-| **Switch apps and show desktop** (`switchApps`, the default) | The app switcher: it opens as the slide starts, every further 12% of the pad's width moves one app (fingers left: back), lifting switches to the selected app | Task View | Show the desktop |
+| **Switch apps and show desktop** (`switchApps`, the default) | The app switcher: it opens as the slide starts, every further 12% of the pad's width moves one app (fingers left: back); keep the fingers down and move them down / up to go to the row below / above (every further 15% of the pad's height), like Windows; lifting switches to the selected app | Task View | Show the desktop |
 | Switch desktops and show desktop (`switchDesktops`) | Previous / next virtual desktop, once per swipe (fingers left: previous) | Task View | Show the desktop |
 | Change audio and volume (`audio`) | Previous / next track, once per swipe (fingers left: previous) | Volume up, one more step every further 6% of the pad's height | Volume down, likewise |
 

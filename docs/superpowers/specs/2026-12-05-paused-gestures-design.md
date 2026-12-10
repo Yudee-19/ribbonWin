@@ -21,7 +21,18 @@ RibbonWin should give the user Windows' standard behavior back.
 - **App switcher.**
   - When a horizontal swipe starts, send Alt down and then Tab; the Alt+Tab switcher opens with the next app
     selected.
-  - Every further 12% of the pad's width in either direction sends Tab (to the right) or Shift+Tab (to the left).
+  - While the fingers stay down, the selection follows them in two dimensions, like Windows' own swipe (the
+    switcher is a grid when many windows are open). Each axis steps on its own, so a diagonal move can change
+    both:
+    - every further 12% of the pad's width (`AppStep`) sends Right arrow (fingers right) or Left arrow (fingers left);
+    - every further 15% of the pad's height (`AppRowStep`; a pad is about 16:10, and a sideways slide's vertical
+      drift stays under it) sends Down arrow (fingers down: the row below) or Up arrow (fingers up: the row above).
+  - Arrows, not Tab / Shift+Tab, for every step after the opening Tab: in Windows' Alt+Tab grid the arrows move one
+    thumbnail or one row and don't wrap rows, so both axes behave the same way. The recognizer's slide moves carry
+    `DeltaY` for this (`SlideMoved(DeltaX, DeltaY)`); tiling ignores it. The lock move is never a step on either axis.
+  - Tab and the arrows are only ever sent while RibbonWin holds Alt (the key sender checks), never bare.
+  - A swipe that *starts* up or down (before any horizontal lock) keeps its meaning below (Task View / show
+    desktop). Only Switch apps gets the second dimension; Switch desktops and Audio ignore vertical slide moves.
   - Lifting the fingers sends Alt up, which switches to the selected app.
   - If the gesture ends any other way (the watchdog, Pause/Resume, the app quitting, or a crash path), Alt must
     always be released. The key sender never leaves Alt held.

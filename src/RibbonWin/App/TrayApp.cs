@@ -152,8 +152,9 @@ internal sealed class TrayApp : ApplicationContext, IUiController
     /// </summary>
     public void Pause()
     {
-        _controller.Pause();
-        RememberPause();
+        // Saved whatever happens, as the controller really is (a failure part-way may leave it either way).
+        try { _controller.Pause(); }
+        finally { RememberPause(); }
     }
 
     // ---- IUiController ----
@@ -169,8 +170,9 @@ internal sealed class TrayApp : ApplicationContext, IUiController
     /// <summary>The user resumes (tray, Settings, the tour): the next start tiles too.</summary>
     public void Resume()
     {
-        _controller.Resume();
-        RememberPause();
+        // Saved whatever happens: if adopting the windows throws, Paused is already false, and the next start tiles.
+        try { _controller.Resume(); }
+        finally { RememberPause(); }
     }
 
     public void ApplyPreset(LayoutShape shape, System.Drawing.Point screenPoint)

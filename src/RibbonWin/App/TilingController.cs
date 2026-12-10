@@ -286,13 +286,9 @@ internal sealed partial class TilingController : IDisposable
         }
     }
 
+    /// <summary>Every shortcut but Pause / resume, which TrayApp handles (so the user's pause is remembered).</summary>
     public void OnHotkey(HotkeyAction action)
     {
-        if (action == HotkeyAction.TogglePause)
-        {
-            if (Paused) Resume(); else Pause();
-            return;
-        }
         if (Paused || OnLayoutHotkey(action)) return;
         if (HotkeyTarget() is not { } target || target.Strip.Focused is not { } focused) return;
         var (key, strip) = target;

@@ -50,7 +50,9 @@ public sealed class FinalFixTests : IDisposable
     public void Finish_OnAPausedFirstRun_ResumesWithTileNow_StaysPausedWithout()
     {
         Assert.Equal(PauseChange.Resume, WelcomeTour.Finish(tileNow: true, paused: true));
-        Assert.Equal(PauseChange.None, WelcomeTour.Finish(tileNow: false, paused: true));
+        // Already paused, yet still Pause: the user chose it, so it goes through the remembered pause (next sign-in
+        // starts paused instead of tiling).
+        Assert.Equal(PauseChange.Pause, WelcomeTour.Finish(tileNow: false, paused: true));
     }
 
     // ---- 4: where the tray icon is ----

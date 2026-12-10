@@ -143,7 +143,7 @@ three-finger swipes** (`pausedSwipes`) offers the same four choices as Windows' 
 | Choice | Left / right | Up | Down |
 |---|---|---|---|
 | Nothing (`nothing`) | — | — | — |
-| **Switch apps and show desktop** (`switchApps`, the default) | The app switcher: it opens as the slide starts, every further 12% of the pad's width moves one app (fingers left: back); keep the fingers down and move them down / up to go to the row below / above (every further 15% of the pad's height), like Windows; lifting switches to the selected app | Task View | Show the desktop |
+| **Switch apps and show desktop** (`switchApps`, the default) | The app switcher: it opens as the slide starts, every further 12% of the pad's width moves one app (Tab / Shift+Tab; fingers left: back); keep the fingers down and move them down / up to go to the row below / above (Down / Up arrow every further 15% of the pad's height, from 0.2 s after the switcher opens so an arrow never reaches the app in front), like Windows; lifting switches to the selected app | Task View | Show the desktop |
 | Switch desktops and show desktop (`switchDesktops`) | Previous / next virtual desktop, once per swipe (fingers left: previous) | Task View | Show the desktop |
 | Change audio and volume (`audio`) | Previous / next track, once per swipe (fingers left: previous) | Volume up, one more step every further 6% of the pad's height | Volume down, likewise |
 
@@ -250,7 +250,8 @@ fingers are down. It moves no windows and sends no keys.
 - Paused stays paused: if you paused (tray, Ctrl+Alt+P, Settings, the tour) and then quit, restart or shut down,
   RibbonWin starts paused next time, leaving your windows alone, until you resume from the tray, Ctrl+Alt+P or
   Settings. Quitting while tiling (Quit pauses only to put the windows back), a logoff or a crash doesn't count as a
-  pause: the next start tiles. A `state.json` left by a hard kill while paused puts its windows back and stays paused.
+  pause: the next start tiles. Only a pause you choose is remembered; one RibbonWin makes itself (quitting, a
+  sign-out that then gets cancelled) is not. A `state.json` left by a hard kill while paused puts its windows back and stays paused.
 - Dragging a window to another monitor (or sending it there with Win+Shift+Left / Right) moves it into
   that monitor's strip.
 - Off-screen columns: at a monitor edge with no other monitor beside it, an off-screen column keeps a

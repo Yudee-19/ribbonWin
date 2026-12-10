@@ -6,8 +6,14 @@ namespace RibbonWin.Core.Tests;
 
 public class PausedSwipeMapperTests
 {
-    private static PausedSwipeMapper Mapper(PausedSwipes mode, VerticalSwipe? vertical = null) =>
-        new(vertical ?? new VerticalSwipe()) { Mode = mode };
+    /// <summary>The mapper's clock (ms). Starts at 0: row tests move it past the arrow delay.</summary>
+    private double _now;
+
+    private PausedSwipeMapper Mapper(PausedSwipes mode, VerticalSwipe? vertical = null) =>
+        new(vertical ?? new VerticalSwipe(), () => _now) { Mode = mode };
+
+    /// <summary>Lets the switcher's row arrows through (the opening Tab was at time 0).</summary>
+    private void PastRowDelay() => _now = PausedSwipeMapper.RowArrowDelayMs;
 
     private static List<PausedKey> Run(PausedSwipeMapper m, params GestureEvent[] events)
     {
@@ -53,11 +59,11 @@ public class PausedSwipeMapperTests
         var m = Mapper(PausedSwipes.SwitchApps);
         Run(m, new SlideStarted(), new SlideMoved(0.03));
         Assert.Empty(Run(m, new SlideMoved(0.06), new SlideMoved(0.059)));     // 0.119
-        Assert.Equal([K.SwitcherRight], Run(m, new SlideMoved(0.002)));                  // 0.121
+        Assert.Equal([K.Tab], Run(m, new SlideMoved(0.002)));                  // 0.121
         Assert.Empty(Run(m, new SlideMoved(0.1)));                             // 0.101 into the next step
-        Assert.Equal([K.SwitcherRight], Run(m, new SlideMoved(0.02)));
+        Assert.Equal([K.Tab], Run(m, new SlideMoved(0.02)));
         // One big jump: one Right arrow per step crossed.
-        Assert.Equal([K.SwitcherRight, K.SwitcherRight, K.SwitcherRight], Run(m, new SlideMoved(0.37)));
+        Assert.Equal([K.Tab, K.Tab, K.Tab], Run(m, new SlideMoved(0.37)));
     }
 
     [Fact]
@@ -66,8 +72,8 @@ public class PausedSwipeMapperTests
         var m = Mapper(PausedSwipes.SwitchApps);
         Assert.Equal([K.AltDown, K.Tab], Run(m, new SlideStarted(), new SlideMoved(-0.03)));
         Assert.Empty(Run(m, new SlideMoved(-0.11)));
-        Assert.Equal([K.SwitcherLeft], Run(m, new SlideMoved(-0.02)));
-        Assert.Equal([K.SwitcherLeft, K.SwitcherLeft], Run(m, new SlideMoved(-0.24)));
+        Assert.Equal([K.ShiftTab], Run(m, new SlideMoved(-0.02)));
+        Assert.Equal([K.ShiftTab, K.ShiftTab], Run(m, new SlideMoved(-0.24)));
     }
 
     [Fact]
@@ -75,9 +81,9 @@ public class PausedSwipeMapperTests
     {
         var m = Mapper(PausedSwipes.SwitchApps);
         Run(m, new SlideStarted(), new SlideMoved(0.03));
-        Assert.Equal([K.SwitcherRight], Run(m, new SlideMoved(0.13)));   // +0.13: one Right, 0.01 into the next
+        Assert.Equal([K.Tab], Run(m, new SlideMoved(0.13)));   // +0.13: one Right, 0.01 into the next
         Assert.Empty(Run(m, new SlideMoved(-0.12)));            // back to -0.11
-        Assert.Equal([K.SwitcherLeft], Run(m, new SlideMoved(-0.02)));
+        Assert.Equal([K.ShiftTab], Run(m, new SlideMoved(-0.02)));
     }
 
     [Fact]
@@ -127,6 +133,7 @@ public class PausedSwipeMapperTests
     {
         var m = Mapper(PausedSwipes.SwitchApps);
         Run(m, new SlideStarted(), new SlideMoved(0.03, 0.01));
+        PastRowDelay();
         double s = PausedSwipeMapper.AppRowStep;
         Assert.Empty(Run(m, new SlideMoved(0, s - 0.001)));
         Assert.Equal([K.SwitcherDown], Run(m, new SlideMoved(0, 0.002)));
@@ -138,6 +145,7 @@ public class PausedSwipeMapperTests
     {
         var m = Mapper(PausedSwipes.SwitchApps);
         Run(m, new SlideStarted(), new SlideMoved(-0.03, 0));
+        PastRowDelay();
         double s = PausedSwipeMapper.AppRowStep;
         Assert.Empty(Run(m, new SlideMoved(0, -(s - 0.001))));
         Assert.Equal([K.SwitcherUp], Run(m, new SlideMoved(0, -0.002)));
@@ -160,17 +168,18 @@ public class PausedSwipeMapperTests
     {
         var m = Mapper(PausedSwipes.SwitchApps);
         Run(m, new SlideStarted(), new SlideMoved(0.03, 0));
+        PastRowDelay();
         double s = PausedSwipeMapper.AppRowStep;
         // Right a little, down a little: nothing yet on either axis.
         Assert.Empty(Run(m, new SlideMoved(0.1, s - 0.01)));
         // Down crosses its step, right doesn't.
         Assert.Equal([K.SwitcherDown], Run(m, new SlideMoved(0.01, 0.02)));
         // Right crosses its step; the row travel (0.01) carries on, not reset.
-        Assert.Equal([K.SwitcherRight], Run(m, new SlideMoved(0.02, 0)));
+        Assert.Equal([K.Tab], Run(m, new SlideMoved(0.02, 0)));
         Assert.Equal([K.SwitcherDown], Run(m, new SlideMoved(0, s - 0.01 + 0.001)));
         // One frame crossing both: both keys.
         var both = Run(m, new SlideMoved(-0.26, -(s + 0.01)));
-        Assert.Equal(2, both.Count(k => k == K.SwitcherLeft));
+        Assert.Equal(2, both.Count(k => k == K.ShiftTab));
         Assert.Single(both, K.SwitcherUp);
     }
 
@@ -179,11 +188,12 @@ public class PausedSwipeMapperTests
     {
         var m = Mapper(PausedSwipes.SwitchApps);
         Run(m, new SlideStarted(), new SlideMoved(0.03, 0.005));
+        PastRowDelay();
         // A long sideways slide drifting slowly down, less than a row in all.
         var keys = Run(m, Enumerable.Range(0, 30).Select(_ => (GestureEvent)new SlideMoved(0.021, 0.003)).ToArray());
         Assert.DoesNotContain(K.SwitcherDown, keys);
         Assert.DoesNotContain(K.SwitcherUp, keys);
-        Assert.Equal(5, keys.Count(k => k == K.SwitcherRight)); // 0.63 of width; 0.09 of height
+        Assert.Equal(5, keys.Count(k => k == K.Tab)); // 0.63 of width; 0.09 of height
     }
 
     [Fact]
@@ -198,8 +208,11 @@ public class PausedSwipeMapperTests
     public void SwitchApps_RowTravel_DoesNotCarryIntoTheNextSlide()
     {
         var m = Mapper(PausedSwipes.SwitchApps);
-        Run(m, new SlideStarted(), new SlideMoved(0.03, 0), new SlideMoved(0, PausedSwipeMapper.AppRowStep - 0.01), new SlideEnded(0));
         Run(m, new SlideStarted(), new SlideMoved(0.03, 0));
+        PastRowDelay();
+        Run(m, new SlideMoved(0, PausedSwipeMapper.AppRowStep - 0.01), new SlideEnded(0));
+        Run(m, new SlideStarted(), new SlideMoved(0.03, 0));
+        _now += PausedSwipeMapper.RowArrowDelayMs;
         Assert.Empty(Run(m, new SlideMoved(0, 0.02)));
     }
 
@@ -207,7 +220,9 @@ public class PausedSwipeMapperTests
     public void SwitchApps_SlideEnded_AfterRowSteps_ReleasesAlt_AndNoArrowsAfter()
     {
         var m = Mapper(PausedSwipes.SwitchApps);
-        var keys = Run(m, new SlideStarted(), new SlideMoved(0.03, 0), new SlideMoved(0, 0.5), new SlideEnded(0));
+        Run(m, new SlideStarted(), new SlideMoved(0.03, 0));
+        PastRowDelay();
+        var keys = Run(m, new SlideMoved(0, 0.5), new SlideEnded(0));
         Assert.Equal(K.AltUp, keys[^1]);
         Assert.Contains(K.SwitcherDown, keys);
         Assert.False(m.AltHeld);
@@ -218,12 +233,96 @@ public class PausedSwipeMapperTests
     public void SwitchApps_Cancel_AfterRowSteps_ReleasesAlt_AndNoArrowsAfter()
     {
         var m = Mapper(PausedSwipes.SwitchApps);
-        Run(m, new SlideStarted(), new SlideMoved(0.03, 0), new SlideMoved(0, 0.5));
+        Run(m, new SlideStarted(), new SlideMoved(0.03, 0));
+        PastRowDelay();
+        Run(m, new SlideMoved(0, 0.5));
         Assert.Equal([K.AltUp], m.Cancel());
         Assert.Empty(Run(m, new SlideMoved(0.5, 0.5), new SlideEnded(0)));
     }
 
-    [Theory]
+        [Fact]
+    public void SwitchApps_RowReversal_DownThenUp_StepsBack()
+    {
+        var m = Mapper(PausedSwipes.SwitchApps);
+        Run(m, new SlideStarted(), new SlideMoved(0.03, 0));
+        PastRowDelay();
+        double s = PausedSwipeMapper.AppRowStep;
+        Assert.Equal([K.SwitcherDown], Run(m, new SlideMoved(0, s + 0.01)));  // one down, 0.01 into the next
+        Assert.Empty(Run(m, new SlideMoved(0, -s)));                         // back to -(s - 0.01)
+        Assert.Equal([K.SwitcherUp], Run(m, new SlideMoved(0, -0.02)));
+    }
+
+    // ---- Switch apps: the row arrows wait for the switcher ----
+
+    [Fact]
+    public void SwitchApps_RowArrowDelay_IsAboutAFifthOfASecond() =>
+        Assert.InRange(PausedSwipeMapper.RowArrowDelayMs, 150, 300);
+
+    [Fact]
+    public void SwitchApps_ColumnSteps_AreTabAndShiftTab_WithNoDelay()
+    {
+        var m = Mapper(PausedSwipes.SwitchApps);
+        Run(m, new SlideStarted(), new SlideMoved(0.03, 0));
+        _now = 10; // a fast flick, well inside the row delay
+        Assert.Equal([K.Tab, K.Tab], Run(m, new SlideMoved(0.25, 0)));
+        Assert.Equal([K.ShiftTab], Run(m, new SlideMoved(-0.13, 0)));
+    }
+
+    [Fact]
+    public void SwitchApps_RowTravel_BeforeTheDelay_IsDeferred_NotLost()
+    {
+        var m = Mapper(PausedSwipes.SwitchApps);
+        Run(m, new SlideStarted(), new SlideMoved(0.03, 0));
+        double s = PausedSwipeMapper.AppRowStep;
+        _now = 50;
+        // Down past a row right after the switcher opened: no arrow yet (it could reach the app in front).
+        Assert.Empty(Run(m, new SlideMoved(0, s + 0.01)));
+        _now = PausedSwipeMapper.RowArrowDelayMs - 1;
+        Assert.Empty(Run(m, new SlideMoved(0, 0)));
+        // Once the delay has passed, the next move sends it.
+        _now = PausedSwipeMapper.RowArrowDelayMs;
+        Assert.Equal([K.SwitcherDown], Run(m, new SlideMoved(0, 0)));
+        Assert.Empty(Run(m, new SlideMoved(0, 0)));
+    }
+
+    [Fact]
+    public void SwitchApps_Tick_SendsTheDeferredRow_WhenTheFingersRest()
+    {
+        var m = Mapper(PausedSwipes.SwitchApps);
+        Run(m, new SlideStarted(), new SlideMoved(0.03, 0));
+        _now = 40;
+        Assert.Empty(Run(m, new SlideMoved(0, PausedSwipeMapper.AppRowStep + 0.01)));
+        _now = 100;
+        Assert.Empty(m.Tick());
+        _now = PausedSwipeMapper.RowArrowDelayMs + 5;
+        Assert.Equal([K.SwitcherDown], m.Tick());
+        Assert.Empty(m.Tick());
+    }
+
+    [Fact]
+    public void SwitchApps_Tick_DoesNothing_WhenTheSwitcherIsNotOpen()
+    {
+        var m = Mapper(PausedSwipes.SwitchApps);
+        _now = 10_000;
+        Assert.Empty(m.Tick());
+        Run(m, new SlideStarted(), new SlideMoved(0.03, 0), new SlideMoved(0, 0.5));
+        Assert.Equal([K.AltUp], m.Cancel());
+        _now = 20_000;
+        Assert.Empty(m.Tick());
+    }
+
+    [Fact]
+    public void SwitchApps_RowDelay_CountsFromEachSlidesOwnOpeningTab()
+    {
+        var m = Mapper(PausedSwipes.SwitchApps);
+        Run(m, new SlideStarted(), new SlideEnded(0));
+        _now = 1000;
+        Run(m, new SlideStarted(), new SlideMoved(0.03, 0));
+        _now = 1050;
+        Assert.Empty(Run(m, new SlideMoved(0, 0.5)));
+    }
+
+[Theory]
     [InlineData(PausedSwipes.SwitchDesktops)]
     [InlineData(PausedSwipes.Audio)]
     [InlineData(PausedSwipes.Nothing)]
@@ -231,7 +330,7 @@ public class PausedSwipeMapperTests
     {
         var m = Mapper(mode);
         var keys = Run(m, new SlideStarted(), new SlideMoved(0.03, 0), new SlideMoved(0, 0.5), new SlideMoved(0, -0.9), new SlideEnded(0));
-        Assert.DoesNotContain(keys, k => k is K.SwitcherUp or K.SwitcherDown or K.SwitcherLeft or K.SwitcherRight or K.VolumeUp or K.VolumeDown);
+        Assert.DoesNotContain(keys, k => k is K.SwitcherUp or K.SwitcherDown or K.ShiftTab or K.Tab or K.AltDown or K.VolumeUp or K.VolumeDown);
     }
 
     [Fact]

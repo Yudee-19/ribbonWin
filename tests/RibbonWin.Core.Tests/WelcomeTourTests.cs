@@ -253,7 +253,8 @@ public sealed class WelcomeTourTests : IDisposable
     [InlineData(true, false, PauseChange.None)]   // tiling, keep tiling
     [InlineData(false, false, PauseChange.Pause)] // decision 1: switched off = start paused
     [InlineData(true, true, PauseChange.Resume)]  // reopened while paused: Start tiling tiles
-    [InlineData(false, true, PauseChange.None)]
+    [InlineData(false, true, PauseChange.Pause)]  // already paused (first run, or reopened while paused): still the
+                                                  // user's pause, so it is remembered
     public void Finish_PausesOnlyWhenTileNowIsOff(bool tileNow, bool paused, PauseChange expected) =>
         Assert.Equal(expected, WelcomeTour.Finish(tileNow, paused));
 }

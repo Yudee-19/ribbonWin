@@ -103,8 +103,10 @@ public static class WelcomeTour
 
     /// <summary>
     /// Start tiling: "Tile the windows that are open now" off means paused (decision 1); on means tiling, which
-    /// resumes when the tour was reopened while paused.
+    /// resumes when the tour was reopened while paused. Off is always <see cref="PauseChange.Pause"/>, even when
+    /// already paused (a first run starts paused; or reopened from Help while paused): it is the user's choice, so it
+    /// goes through the pause that is remembered, and the next sign-in starts paused too.
     /// </summary>
     public static PauseChange Finish(bool tileNow, bool paused) =>
-        tileNow == !paused ? PauseChange.None : tileNow ? PauseChange.Resume : PauseChange.Pause;
+        !tileNow ? PauseChange.Pause : paused ? PauseChange.Resume : PauseChange.None;
 }

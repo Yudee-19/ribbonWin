@@ -185,7 +185,7 @@ three-finger gestures are off):
 | Choice | Left / right | Up / down |
 |---|---|---|
 | Nothing | Nothing | Nothing |
-| **Switch apps and show desktop** (default) | The Alt+Tab switcher opens; keep sliding to move along it (about an eighth of the pad per app), and without lifting move your fingers down / up to reach the row below / above, like Windows; lift to switch | Task View / show the desktop, as above |
+| **Switch apps and show desktop** (default) | The Alt+Tab switcher opens; keep sliding to move along it (about an eighth of the pad per app), and without lifting move your fingers down / up to reach the row below / above, like Windows (a row move right as the switcher opens lands a moment later); lift to switch | Task View / show the desktop, as above |
 | Switch desktops and show desktop | One virtual desktop back (fingers left) or forward | Task View / show the desktop, as above |
 | Change audio and volume | Previous (fingers left) or next track | Volume up / down; keep moving for more steps |
 
@@ -199,7 +199,7 @@ three-finger gestures are off):
 | While paused, press a RibbonWin shortcut such as **Ctrl+Alt+←** in VS Code | The app gets it: VS Code moves the editor into the previous group (RibbonWin lets go of all its shortcuts while paused, except **Ctrl+Alt+P**) |
 | The switch again | Windows are tiled again |
 | Pause, then quit, restart or shut down the laptop and start again | RibbonWin starts **paused** (grey icon, windows left alone, nothing pops up) and stays paused until you resume from the tray, **Ctrl+Alt+P** or Settings |
-| Flyout → **Quit** | Everything is put back and the tray icon disappears. If tiling was on, it is on again at the next start: Quit doesn't count as a pause |
+| Flyout → **Quit** | Everything is put back and the tray icon disappears. If tiling was on, it is on again at the next start: Quit doesn't count as a pause. Only a pause you choose is remembered; one RibbonWin makes itself (quitting, a sign-out that then gets cancelled) is not |
 
 ---
 

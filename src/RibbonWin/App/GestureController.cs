@@ -95,7 +95,7 @@ internal sealed class GestureController : IDisposable
         _tiler = tiler;
         _settings = settings;
         _context = context;
-        _paused = new PausedSwipeMapper(_vertical) { Mode = settings.PausedSwipes };
+        _paused = new PausedSwipeMapper(_vertical, () => Now) { Mode = settings.PausedSwipes };
         _reader.Frame += OnFrame;
         _timer.Tick += (_, _) => OnTick();
         _tiler.PausedChanged += Refresh;
@@ -170,7 +170,7 @@ internal sealed class GestureController : IDisposable
         // No half-finished gesture from the other mode; fingers still resting count only once they all lift.
         _recognizer = GestureRecognizer.ForModeSwitch(fingersDown: _lastContacts > 0);
         _vertical = new VerticalSwipe(); // a down before a pause says nothing about the desktop now
-        _paused = new PausedSwipeMapper(_vertical) { Mode = _settings.PausedSwipes };
+        _paused = new PausedSwipeMapper(_vertical, () => Now) { Mode = _settings.PausedSwipes };
 
         if (!tiling && _wheel is not null)
         {
@@ -288,9 +288,8 @@ internal sealed class GestureController : IDisposable
         switch (key)
         {
             case PausedKey.AltDown: KeySender.HoldAlt(); break;
-            case PausedKey.Tab: KeySender.SwitcherTab(); break;
-            case PausedKey.SwitcherLeft: KeySender.SwitcherArrow(Native.VK_LEFT); break;
-            case PausedKey.SwitcherRight: KeySender.SwitcherArrow(Native.VK_RIGHT); break;
+            case PausedKey.Tab: KeySender.SwitcherTab(back: false); break;
+            case PausedKey.ShiftTab: KeySender.SwitcherTab(back: true); break;
             case PausedKey.SwitcherUp: KeySender.SwitcherArrow(Native.VK_UP); break;
             case PausedKey.SwitcherDown: KeySender.SwitcherArrow(Native.VK_DOWN); break;
             case PausedKey.AltUp: KeySender.ReleaseHeldKeys(); break;
@@ -408,7 +407,12 @@ internal sealed class GestureController : IDisposable
     {
         if (_paused.AltHeld)
         {
-            if (Now - _lastFrameMs <= SwitcherSilenceMs) return;
+            if (Now - _lastFrameMs <= SwitcherSilenceMs)
+            {
+                // Row steps the arrow delay held back while the fingers rest.
+                foreach (var key in _paused.Tick()) Send(key);
+                return;
+            }
             Log.Info("Touchpad went silent with the app switcher open; releasing Alt, and ignoring the touchpad until all fingers lift.");
             _recognizer.BlockUntilLift();
             CancelPaused();

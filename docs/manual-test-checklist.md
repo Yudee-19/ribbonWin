@@ -129,13 +129,17 @@ windows so the strip is wider than the screen.
       app under the pointer. Resume: they work again. With `"gestures": false` and Reload settings, three-finger
       swipes and Alt+scroll do nothing, paused or not.
 - [ ] Paused, Switch apps and show desktop (the default): three fingers sideways opens the Alt+Tab switcher with the
-      next app selected; keep sliding right (Right arrow) and back left (Left arrow), about an eighth of the pad per
-      step; lift: that app comes to the front.
+      next app selected; keep sliding right (Tab) and back left (Shift+Tab), about an eighth of the pad per step,
+      wrapping at the ends; lift: that app comes to the front.
 - [ ] Switcher rows (open 6+ windows so the switcher shows two rows, e.g. 3 on top, 2 below): hold the switcher open
-      and move fingers down/up: the selection moves to the row below/above (about a sixth of the pad's height per
+      and move fingers down/up: the selection moves to the row below/above (about a seventh of the pad's height per
       row); diagonal moves change column and row; a long sideways slide doesn't jump rows by itself. Lift: the
-      selected app comes to the front. A swipe that starts downward (not sideways) still shows the desktop. Up: Task View; down: Task View closes. Down from normal: the desktop; up:
-      the windows come back.
+      selected app comes to the front. A swipe that starts downward (not sideways) still shows the desktop.
+- [ ] Fast flicks: with a browser in front that has a page to go Back to, flick three fingers sideways as fast as
+      you can, both ways, several times: the switcher switches apps and the browser never goes Back (or Forward).
+      Open the switcher and move down at once, without pausing: the selection still reaches row 2 (a moment later
+      is fine).
+- [ ] Up: Task View; down: Task View closes. Down from normal: the desktop; up: the windows come back.
 - [ ] Alt is never stuck after the switcher: after each of these, type in Notepad and press F (no menu opens, no
       Alt-shortcut fires) and check the on-screen keyboard shows Alt up: lift normally; lift one finger (3 → 2);
       add a fourth finger; hold the switcher open and press Ctrl+Alt+P (resume) with the other hand; hold the
@@ -331,7 +335,9 @@ windows without the tiler.
       Start tiling tiles the windows now, with a "RibbonWin is on" notification that says to click ^ if the icon
       isn't visible; Start with Windows is on.
 - [ ] Stay paused: true first run again; on Step 4 turn off "Tile the windows that are open now": Start tiling
-      moves nothing, RibbonWin stays paused, and the notification says how to resume.
+      moves nothing, RibbonWin stays paused, and the notification says how to resume. `ui-state.json` has
+      `"paused": true`; sign out and in (or Quit and start again): still paused, nothing tiled. Same when the tour is
+      reopened from Help while paused and finished with the switch off.
 - [ ] Close early: true first run again; close the tour with X (or Esc) on any step: tiling starts (the defaults)
       and the tour is marked seen. Quit from the tray while the tour is open on a first run: nothing gets tiled.
 - [ ] Upgrade: keep `settings.json` (any version, also one without `"version"`) and remove only `ui-state.json`:

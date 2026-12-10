@@ -53,25 +53,30 @@ internal static class KeySender
         }
     }
 
-    /// <summary>Tab in the app switcher (the first one opens it). Only while RibbonWin holds Alt: a bare Tab would type
-    /// into the foreground app.</summary>
-    public static void SwitcherTab()
+    /// <summary>
+    /// Tab (or Shift+Tab, <paramref name="back"/>) in the app switcher: the first Tab opens it, then each moves one app
+    /// right / left (wrapping). Only while RibbonWin holds Alt: a bare Tab would type into the foreground app.
+    /// </summary>
+    public static void SwitcherTab(bool back)
     {
         lock (Gate)
         {
             if (!_altHeld) return;
-            Send([new(VK_TAB, false), new(VK_TAB, true)], "Tab");
+            KeyStroke[] strokes = back
+                ? [new(VK_SHIFT, false), new(VK_TAB, false), new(VK_TAB, true), new(VK_SHIFT, true)]
+                : [new(VK_TAB, false), new(VK_TAB, true)];
+            Send(strokes, back ? "Shift+Tab" : "Tab");
         }
     }
 
     /// <summary>
-    /// An arrow key in the open app switcher: the selection moves one thumbnail left / right, or one row up / down
-    /// (<paramref name="vk"/> is VK_LEFT, VK_RIGHT, VK_UP or VK_DOWN). Only while RibbonWin holds Alt: a bare arrow would
-    /// reach the foreground app.
+    /// Up or Down arrow in the open app switcher: the selection moves one row (<paramref name="vk"/> is VK_UP or
+    /// VK_DOWN; nothing else is sent). Only while RibbonWin holds Alt: a bare arrow would reach the foreground app.
+    /// Left / Right are never sent here: Alt+Left is a browser's Back if the switcher doesn't have focus yet.
     /// </summary>
     public static void SwitcherArrow(ushort vk)
     {
-        if (vk is not (VK_LEFT or VK_RIGHT or VK_UP or VK_DOWN)) return;
+        if (vk is not (VK_UP or VK_DOWN)) return;
         lock (Gate)
         {
             if (!_altHeld) return;

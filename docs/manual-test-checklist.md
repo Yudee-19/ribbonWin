@@ -319,8 +319,8 @@ windows without the tiler.
 - [ ] Change a layout's shortcut in Settings: the flyout's tooltip / label shows the new keys.
 
 **Help (Settings › Help and about)**
-- [ ] The version line reads "Version 1.0.0 · Updates come from the Microsoft Store" in the package, and
-      "Version 1.0.0 · Built from source" in `dist\RibbonWin.exe`.
+- [ ] The version line reads "Version 1.0.1 · Updates come from the Microsoft Store" in the package, and
+      "Version 1.0.1 · Built from source" in `dist\RibbonWin.exe`.
 - [ ] Put all windows back: every window returns, tiling is paused, and the message names the resume shortcut.
 - [ ] Copy diagnostic info, paste into Notepad: monitors, touchpad, settings, version, log lines; no window titles.
 - [ ] Report a problem is hidden while the build has no report URL (`AppInfo.ReportProblemUrl` empty).

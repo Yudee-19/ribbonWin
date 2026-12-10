@@ -118,7 +118,7 @@ layout falls apart after a monitor change or reboot. Fix those before adding pow
 - **Store listing:** 5–8 screenshots at 1366×768 or larger with benefit captions, and a trailer of 60 seconds or less
   showing the touchpad fling.
 - **Money, if ever:** an optional supporter add-on that never limits tiling or gestures.
-- **Check these priorities** against RibbonWin's own Store reviews and crash reports once 1.0.0 is live.
+- **Check these priorities** against RibbonWin's own Store reviews and crash reports now that 1.0.0 is live.
 
 ## Known small issues (not blocking release)
 - **`--diag` can spoil the first run.** Running `--diag` before the first real launch writes settings.json. That
@@ -135,8 +135,9 @@ layout falls apart after a monitor change or reboot. Fix those before adding pow
   - restart after a Store update.
 
 ## Store and release
-- **1.0.0** was submitted as RibbonWin (identity `yudee.RibbonWin`) and is in review.
-- **1.0.1**, once 1.0.0 is live: the yellow/navy logos, the remembered pause, the up/down rows in the paused app
-  switcher and its shorter steps.
+- **1.0.0** is live in the Store as RibbonWin (identity `yudee.RibbonWin`).
+- **1.0.1** package built (`RibbonWin_1.0.1.0_x64.msix`, unsigned, for Partner Center), ready to submit. It carries:
+  the yellow/navy logos in the app and the package, the paused state remembered across quit, restart and reboot, the
+  up/down rows in the paused app switcher, and the switcher's shorter steps.
 - **After launch:** a GitHub issues page as the "Report a problem" link. That is the build-time constant in AppInfo;
   the button stays hidden until it is set.

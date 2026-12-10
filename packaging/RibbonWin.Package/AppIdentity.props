@@ -18,6 +18,6 @@
     <AppPublisherDisplayName>yudee</AppPublisherDisplayName>
     <AppDescription>Scrolling-strip window manager for Windows 11.</AppDescription>
     <!-- Major.Minor.Build. The package version is this with .0 appended (the Store requires the last part to be 0). -->
-    <AppVersion>1.0.0</AppVersion>
+    <AppVersion>1.0.1</AppVersion>
   </PropertyGroup>
 </Project>

@@ -6,3 +6,4 @@ dist/
 .vs/
 dist-debug/
 dist-msix/
+dist-store/

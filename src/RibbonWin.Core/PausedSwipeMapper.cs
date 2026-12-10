@@ -41,18 +41,23 @@ public enum PausedKey
 public sealed class PausedSwipeMapper(VerticalSwipe vertical, Func<double> nowMs)
 {
     /// <summary>Pad width per app-switcher step (left / right).</summary>
-    public const double AppStep = 0.12;
+    public const double AppStep = 0.06;
     /// <summary>
-    /// Pad height per app-switcher row step (up / down). A touchpad is about 16:10, so this is a shorter reach than
-    /// <see cref="AppStep"/> physically, yet enough that the drift of a sideways slide doesn't change rows.
+    /// Pad height per app-switcher row step (up / down). A touchpad is about 16:10, so this is about the same reach as
+    /// <see cref="AppStep"/> physically (about 7 mm), short like Windows' own swipe.
     /// </summary>
-    public const double AppRowStep = 0.15;
+    public const double AppRowStep = 0.10;
     /// <summary>
     /// How long after the opening Tab before a row arrow may be sent. Until Explorer's switcher has keyboard focus, an
     /// arrow can reach the app in front (Alt+Left is a browser's Back), so on a fast flick the rows wait; Tab /
     /// Shift+Tab are handled by the system with Alt held and never wait.
     /// </summary>
-    public const double RowArrowDelayMs = 200;
+    public const double RowArrowDelayMs = 150;
+    /// <summary>
+    /// A slide frame whose sideways part is more than this many times its vertical part counts no row travel (drift).
+    /// 2 keeps any move steeper than about 27° from the horizontal, so a deliberate diagonal still changes rows.
+    /// </summary>
+    public const double DriftRatio = 2;
     /// <summary>Pad height per volume step.</summary>
     public const double VolumeStep = 0.06;
 
@@ -104,7 +109,9 @@ public sealed class PausedSwipeMapper(VerticalSwipe vertical, Func<double> nowMs
                 // Each axis steps on its own: a diagonal move can change both column and row.
                 _travel += m.DeltaX;
                 Step(keys, ref _travel, AppStep, PausedKey.Tab, PausedKey.ShiftTab);
-                _travelY += m.DeltaY; // Y grows downward: fingers down is the row below
+                // Y grows downward: fingers down is the row below. A frame that is mostly sideways is drift, not a row
+                // move: with a short row step, a long sideways slide's slow drift would otherwise change rows.
+                if (Math.Abs(m.DeltaX) <= DriftRatio * Math.Abs(m.DeltaY)) _travelY += m.DeltaY;
                 StepRows(keys);
                 break;
 

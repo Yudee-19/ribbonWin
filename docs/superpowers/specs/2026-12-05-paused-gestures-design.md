@@ -24,14 +24,16 @@ RibbonWin should give the user Windows' standard behavior back.
   - While the fingers stay down, the selection follows them in two dimensions, like Windows' own swipe (the
     switcher is a grid when many windows are open). Each axis steps on its own, so a diagonal move can change
     both:
-    - every further 12% of the pad's width (`AppStep`) sends Tab (fingers right) or Shift+Tab (fingers left), which
-      wrap at the ends as before;
-    - every further 15% of the pad's height (`AppRowStep`; a pad is about 16:10, and a sideways slide's vertical
-      drift stays under it) sends Down arrow (fingers down: the row below) or Up arrow (fingers up: the row above).
+    - every further 6% of the pad's width (`AppStep`, about 7 mm; 12% felt sluggish next to Windows) sends Tab
+      (fingers right) or Shift+Tab (fingers left), which wrap at the ends as before;
+    - every further 10% of the pad's height (`AppRowStep`; a pad is about 16:10, so about the same reach) sends Down
+      arrow (fingers down: the row below) or Up arrow (fingers up: the row above). A slide frame more than `DriftRatio`
+      (2) times as sideways as vertical adds no row travel, so a sideways slide's drift never changes rows while a
+      deliberate diagonal still does.
   - Columns use Tab / Shift+Tab, not Left / Right arrow: Alt+Tab is handled by the system while Alt is held, so it is
     safe at once, whereas an arrow sent before Explorer's switcher has keyboard focus reaches the app in front, and
     on a fast flick Alt+Left is a browser's Back. Rows have no Tab equivalent, so they use Up / Down arrow, but only
-    once `RowArrowDelayMs` (200 ms) has passed since the opening Tab. Row travel before then still counts: the step
+    once `RowArrowDelayMs` (150 ms) has passed since the opening Tab. Row travel before then still counts: the step
     is deferred and sent on the next move, or on the gesture timer if the fingers rest. The recognizer's slide moves
     carry `DeltaY` for this (`SlideMoved(DeltaX, DeltaY)`); tiling ignores it. The lock move is never a step on
     either axis.

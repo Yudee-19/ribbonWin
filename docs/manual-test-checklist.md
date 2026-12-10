@@ -132,7 +132,7 @@ windows so the strip is wider than the screen.
       next app selected; keep sliding right (Tab) and back left (Shift+Tab), about an eighth of the pad per step,
       wrapping at the ends; lift: that app comes to the front.
 - [ ] Switcher rows (open 6+ windows so the switcher shows two rows, e.g. 3 on top, 2 below): hold the switcher open
-      and move fingers down/up: the selection moves to the row below/above (about a seventh of the pad's height per
+      and move fingers down/up: the selection moves to the row below/above (about a tenth of the pad's height, about 7 mm, per
       row); diagonal moves change column and row; a long sideways slide doesn't jump rows by itself. Lift: the
       selected app comes to the front. A swipe that starts downward (not sideways) still shows the desktop.
 - [ ] Fast flicks: with a browser in front that has a page to go Back to, flick three fingers sideways as fast as

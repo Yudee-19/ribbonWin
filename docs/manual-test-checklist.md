@@ -217,7 +217,7 @@ Open 4 windows (A B C D, half width) on one monitor.
 ## 9. Layouts
 Open 7 windows (A..G) on one monitor; focus them in the order G F E D C B A (A last). Keep `log.txt` open: each
 layout start / end logs one line with the shape, the window count and the reason.
-- [ ] Each shape: Ctrl+Alt+Shift+2, 3, [, ], 4, 5, 6 in turn: the cells match the README table, with the usual gap
+- [ ] Each shape: Ctrl+Alt+Shift+2, 3, [, ], 4, 5, 6 in turn: the cells match the reference table (docs/REFERENCE.md), with the usual gap
       around and between them. A is in cell 1, then B, C... (most recent first). The other windows are out of view
       (a 12 px sliver at the left edge on one monitor, nothing visible at a shared edge). Each new layout replaces
       the previous one.

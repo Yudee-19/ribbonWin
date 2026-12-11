@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" font-family="Segoe UI, system-ui, sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#26305E"/>
+      <stop offset="1" stop-color="#0E1430"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#FFC233"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="520" rx="24" fill="url(#bg)"/>
+
+  <text x="600" y="58" text-anchor="middle" fill="#FFFFFF" font-size="28" font-weight="600">One strip, wider than your screen</text>
+  <text x="600" y="92" text-anchor="middle" fill="#C9D0F0" font-size="18">Every window keeps its size. Your screen slides along the strip.</text>
+
+  <!-- Off-screen columns (left) -->
+  <g opacity="0.45">
+    <rect x="40" y="150" width="150" height="250" rx="10" fill="#1B2347" stroke="#C9D0F0" stroke-opacity="0.5"/>
+    <rect x="40" y="150" width="150" height="26" rx="10" fill="#C9D0F0" fill-opacity="0.35"/>
+    <text x="115" y="300" text-anchor="middle" fill="#C9D0F0" font-size="16">Mail</text>
+  </g>
+
+  <!-- Visible screen -->
+  <rect x="215" y="128" width="660" height="294" rx="14" fill="none" stroke="#FFC233" stroke-width="4"/>
+  <text x="545" y="446" text-anchor="middle" fill="#FFC233" font-size="16" font-weight="600">your screen</text>
+
+  <!-- On-screen columns -->
+  <rect x="232" y="150" width="300" height="250" rx="10" fill="#2E3A70" stroke="#FFC233" stroke-width="2"/>
+  <rect x="232" y="150" width="300" height="26" rx="10" fill="#FFC233"/>
+  <text x="382" y="290" text-anchor="middle" fill="#FFFFFF" font-size="18" font-weight="600">Browser</text>
+  <text x="382" y="314" text-anchor="middle" fill="#C9D0F0" font-size="14">focused · ½ width</text>
+
+  <rect x="548" y="150" width="200" height="120" rx="10" fill="#243063" stroke="#C9D0F0" stroke-opacity="0.6"/>
+  <rect x="548" y="150" width="200" height="22" rx="10" fill="#C9D0F0" fill-opacity="0.45"/>
+  <text x="648" y="226" text-anchor="middle" fill="#FFFFFF" font-size="16">Editor</text>
+  <rect x="548" y="280" width="200" height="120" rx="10" fill="#243063" stroke="#C9D0F0" stroke-opacity="0.6"/>
+  <rect x="548" y="280" width="200" height="22" rx="10" fill="#C9D0F0" fill-opacity="0.45"/>
+  <text x="648" y="350" text-anchor="middle" fill="#FFFFFF" font-size="16">Terminal</text>
+  <text x="648" y="384" text-anchor="middle" fill="#C9D0F0" font-size="13">a stack: one column</text>
+
+  <rect x="764" y="150" width="200" height="250" rx="10" fill="#243063" stroke="#C9D0F0" stroke-opacity="0.6"/>
+  <rect x="764" y="150" width="200" height="22" rx="10" fill="#C9D0F0" fill-opacity="0.45"/>
+  <text x="864" y="290" text-anchor="middle" fill="#FFFFFF" font-size="16">Notes</text>
+
+  <!-- Off-screen columns (right) -->
+  <g opacity="0.45">
+    <rect x="980" y="150" width="180" height="250" rx="10" fill="#1B2347" stroke="#C9D0F0" stroke-opacity="0.5"/>
+    <rect x="980" y="150" width="180" height="26" rx="10" fill="#C9D0F0" fill-opacity="0.35"/>
+    <text x="1070" y="300" text-anchor="middle" fill="#C9D0F0" font-size="16">Music</text>
+  </g>
+
+  <!-- Scroll arrows -->
+  <line x1="420" y1="478" x2="250" y2="478" stroke="#FFC233" stroke-width="3" marker-end="url(#arrow)"/>
+  <line x1="680" y1="478" x2="850" y2="478" stroke="#FFC233" stroke-width="3" marker-end="url(#arrow)"/>
+  <text x="550" y="484" text-anchor="middle" fill="#FFFFFF" font-size="16">three fingers · Ctrl+Alt+← →</text>
+</svg>

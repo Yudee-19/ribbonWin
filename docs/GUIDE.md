@@ -2,7 +2,7 @@
 
 A walk-through for trying every RibbonWin feature yourself. Everything is done from RibbonWin's own windows: the
 welcome tour, the tray flyout and Settings. You never need to edit a file. Each section lists what to do and what
-you should see. For the full reference (every setting and rule), see the [README](../README.md). For a longer
+you should see. For the full reference (every setting and rule), see the [reference](REFERENCE.md). For a longer
 tick-box list, see [manual-test-checklist.md](manual-test-checklist.md). Building from source and the
 command-line tools are in the [appendix](#appendix-a-build-and-run-from-source).
 
@@ -352,7 +352,7 @@ RibbonWin logs every layout start and end with its reason, plus anything unusual
 Everything on the Settings pages is also in `settings.json` ([section 8](#8-where-ribbonwin-keeps-its-files)).
 Open it with **Settings › Help › Settings file › Open**, edit, save, then click **Reload** next to it. A mistake
 shows a notification and the previous settings are kept; the file is copied to `settings.bad.json` first, so a later
-change made in Settings can't lose your edit. The keys are listed in the [README](../README.md#settings).
+change made in Settings can't lose your edit. The keys are listed in the [reference](REFERENCE.md#settings).
 
 **Shortcut clashes to know about:** while RibbonWin runs, it takes the keys it uses. Settings › Shortcuts warns
 when you pick keys a well-known app uses, for example Ctrl+Alt+↑/↓ (VS Code's "add cursor above/below") or

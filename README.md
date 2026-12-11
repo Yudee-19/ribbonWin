@@ -144,28 +144,28 @@ touchpad input, `--preview-ui` opens the tray flyout, Settings or tour without m
 ```mermaid
 flowchart LR
     subgraph Input
-        T[Precision Touchpad<br/>Raw Input]
-        K[Global hotkeys]
-        W[Window events<br/>SetWinEventHook]
+        T["Precision Touchpad<br/>Raw Input"]
+        K["Global hotkeys"]
+        W["Window events<br/>SetWinEventHook"]
     end
-    subgraph Core["RibbonWin.Core (pure logic, unit-tested)"]
-        G[GestureRecognizer]
-        S[Strip & Layout<br/>columns, stacks, widths]
-        P[PausedSwipeMapper]
+    subgraph Core["RibbonWin.Core: pure logic, unit-tested"]
+        G["GestureRecognizer"]
+        S["Strip and Layout<br/>columns, stacks, widths"]
+        P["PausedSwipeMapper"]
     end
-    subgraph App["RibbonWin (Win32 + WPF)"]
-        C[TilingController]
-        M[WindowMover<br/>SetWindowPos]
-        U[Tray · Settings · Tour<br/>WPF Fluent]
+    subgraph App["RibbonWin: Win32 and WPF"]
+        C["TilingController"]
+        M["WindowMover<br/>SetWindowPos"]
+        U["Tray, Settings, Tour<br/>WPF Fluent"]
     end
     T --> G
     K --> C
     W --> C
     G --> C
-    C <--> S
+    C --- S
     G --> P
     C --> M
-    C <--> U
+    C --- U
 ```
 
 | Folder | What lives there |
